@@ -1,0 +1,128 @@
+// Unity 없이 규칙을 검증하는 콘솔 테스트. Assets 밖에 두어 Unity가 컴파일하지 않는다.
+using System;
+using RefereeGame.Core;
+
+static class CoreTests
+{
+    static int failures;
+
+    static void Check(bool ok, string name)
+    {
+        if (!ok) failures++;
+        Console.WriteLine((ok ? "PASS " : "FAIL ") + name);
+    }
+
+    static int Main()
+    {
+        bool counts = true, minutes = true, youth = true, range = true;
+        for (int seed = 0; seed < 500; seed++)
+        {
+            for (int league = 0; league < League.All.Length; league++)
+            {
+                var m = new MatchSession(league, false, seed);
+                counts &= m.Scenarios.Count == League.All[league].Highlights;
+                foreach (var s in m.Scenarios)
+                {
+                    minutes &= s.Minute >= 1 && s.Minute <= 90 && s.Margin > 0;
+                    if (league == 0) youth &= s.Incident != Incident.Dive && s.CorrectCard == Card.None;
+                }
+                while (!m.Finished)
+                {
+                    var v = m.Decide(Call.Foul, Card.Red);
+                    if (m.RollProtest(v)) { m.Consult(); m.Revise(Call.PlayOn, Card.None); }
+                    m.Confirm();
+                    m.TryReplay();
+                    m.TryVar();
+                    range &= m.Control >= 0 && m.Control <= 100 && m.Crowd >= 0 && m.Crowd <= 100;
+                    m.Next();
+                }
+            }
+        }
+        Check(counts, "리그별 하이라이트 수");
+        Check(minutes, "경기 시간과 연출 간격 범위");
+        Check(youth, "유소년 리그에는 다이빙과 카드 상황이 없음");
+        Check(range, "통제·압박 수치가 0~100 유지");
+
+        var perfect = new MatchSession(2, false, 7);
+        while (!perfect.Finished) { perfect.Decide(perfect.Current.CorrectCall, perfect.Current.CorrectCard); perfect.Confirm(); perfect.Next(); }
+        Check(perfect.Accuracy == 100 && perfect.Promoted, "모두 정답이면 승격");
+
+        var wrong = new MatchSession(0, false, 7);
+        while (!wrong.Finished)
+        {
+            wrong.Decide(wrong.Current.CorrectCall == Call.PlayOn ? Call.Foul : Call.PlayOn, Card.None);
+            wrong.Confirm();
+            wrong.Next();
+        }
+        Check(wrong.Accuracy == 0 && !wrong.Promoted, "모두 오심이면 승격 실패");
+
+        var limited = new MatchSession(2, false, 1);
+        Check(limited.TryReplay() && !limited.TryReplay(), "프로 리그 다시 보기 1회 제한");
+        Check(limited.TryVar() && !limited.TryVar(), "프로 리그 VAR 1회 제한");
+
+        var streamer = new MatchSession(2, true, 1);
+        Check(streamer.TryReplay() && streamer.TryReplay() && streamer.TryReplay(), "스트리머 모드 다시 보기 무제한");
+
+        var dive = new Scenario { Incident = Incident.Dive };
+        Check(dive.CorrectCall == Call.Simulation && dive.CorrectCard == Card.Yellow, "다이빙은 시뮬레이션 경고");
+        var violent = new Scenario { Incident = Incident.FoulTackle, Severity = Severity.Excessive };
+        Check(violent.CorrectCard == Card.Red, "과도한 힘의 태클은 퇴장");
+
+        var review = new MatchSession(0, false, 3);
+        var truth = review.Current.CorrectCall;
+        var mistake = truth == Call.PlayOn ? Call.Foul : Call.PlayOn;
+        review.Decide(mistake, Card.None);
+        Check(review.Control == 70 && review.Verdicts.Count == 0, "확정 전에는 수치가 변하지 않음");
+        Check(review.Consult().Length == 2, "무전 의견은 두 개");
+        review.Revise(truth, review.Current.CorrectCard);
+        var revised = review.Confirm();
+        Check(revised.Changed && revised.OriginalCall == mistake && revised.Score == 100 && revised.Mood == Mood.Cheer, "번복한 최종 판정으로 채점");
+
+        var moods = new MatchSession(0, false, 3);
+        moods.Decide(moods.Current.CorrectCall, Card.Red);
+        Check(moods.Confirm().Mood == Mood.Murmur, "카드만 틀리면 술렁임");
+        moods.Next();
+        moods.Decide(moods.Current.CorrectCall == Call.PlayOn ? Call.Foul : Call.PlayOn, Card.None);
+        Check(moods.Confirm().Mood == Mood.Angry, "오심이면 흥분");
+
+        var penalty = new Verdict { Scenario = new Scenario { Incident = Incident.CleanTackle, InBox = true }, Call = Call.Foul };
+        bool always = true;
+        for (int i = 0; i < 100; i++) always &= moods.RollProtest(penalty);
+        Check(always && penalty.Favoured == Side.Attack, "페널티킥 선언에는 항상 항의하고 공격 팀이 이득");
+
+        var live = new PlaySequence(1);
+        Check(!live.CallFoul(1f) && !live.CallFoul(3.5f), "파울 선택지는 접촉 순간에만");
+        live.Advance(PlaySequence.EndTime);
+        Check(live.AfterGoal && live.GoalCounts, "누르지 않으면 노파울로 득점까지 진행");
+
+        var called = new PlaySequence(1);
+        called.CallFoul(2f);
+        called.Advance(PlaySequence.StopTime);
+        Check(called.Step == Step.CardChoice && !called.GoalCounts, "파울 선언 뒤에는 카드 선택");
+
+        int protests = 0, whistle = 0;
+        bool cancelled = false;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var s = new PlaySequence(seed);
+            s.Advance(PlaySequence.EndTime);
+            if (s.Step == Step.Protest)
+            {
+                protests++;
+                s.Consult();
+                s.FinalDecision(true, Card.Yellow);
+                cancelled |= !s.GoalCounts && s.Card == Card.Yellow;
+            }
+            var w = new PlaySequence(seed);
+            w.CallFoul(2f);
+            w.Advance(PlaySequence.StopTime);
+            w.ChooseCard(Card.None);
+            if (w.Step == Step.Protest) whistle++;
+        }
+        Check(cancelled, "상의 뒤 득점 취소 가능");
+        Check(protests < 200 && whistle > 0 && protests > whistle, "항의는 항상은 아니며 득점 상황에서 더 잦음");
+
+        Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
+        return failures;
+    }
+}

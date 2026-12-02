@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+
+namespace RefereeGame.Core
+{
+    public sealed class Verdict
+    {
+        public Scenario Scenario;
+        public Call Call;
+        public Card Card;
+        public bool TimedOut;
+        /// <summary>부심과 상의했는지. 상의했다면 Original 값이 처음 판정이다.</summary>
+        public bool Reviewed;
+        public Call OriginalCall;
+        public Card OriginalCard;
+        public int Score;
+        public bool Changed { get { return Reviewed && (Call != OriginalCall || Card != OriginalCard); } }
+        /// <summary>이 판정으로 이득을 보는 쪽. 정답과는 무관하다.</summary>
+        public Side Favoured { get { return Call == Call.Foul ? Side.Attack : Side.Defence; } }
+        public Mood Mood { get { return !CallCorrect ? Mood.Angry : CardCorrect && !TimedOut ? Mood.Cheer : Mood.Murmur; } }
+        public bool CallCorrect { get { return Call == Scenario.CorrectCall; } }
+        public bool CardCorrect { get { return Card == Scenario.CorrectCard; } }
+    }
+
+    /// <summary>한 경기의 상태. 같은 입력에는 항상 같은 결과가 나온다(항의 발생만 시드 난수).</summary>
+    public sealed class MatchSession
+    {
+        public readonly int LeagueIndex;
+        public readonly League League;
+        public readonly bool StreamerMode;
+        public readonly List<Scenario> Scenarios;
+        public readonly List<Verdict> Verdicts = new List<Verdict>();
+
+        public int Index { get; private set; }
+        public int Control { get; private set; }
+        public int Crowd { get; private set; }
+        public int ReplaysLeft { get; private set; }
+        public int VarLeft { get; private set; }
+        /// <summary>선언했지만 아직 확정하지 않은 판정.</summary>
+        public Verdict Pending { get; private set; }
+
+        readonly Random random;
+
+        public MatchSession(int leagueIndex, bool streamerMode, int seed)
+        {
+            LeagueIndex = leagueIndex;
+            League = League.All[leagueIndex];
+            StreamerMode = streamerMode;
+            random = new Random(seed);
+            Scenarios = ScenarioFactory.Create(leagueIndex, random);
+            Control = 70;
+            Crowd = 20;
+            ReplaysLeft = League.Replays;
+            VarLeft = League.VarChecks;
+        }
+
+        public Scenario Current { get { return Scenarios[Index]; } }
+        public bool Finished { get { return Index >= Scenarios.Count; } }
+
+        public bool TryReplay()
+        {
+            if (StreamerMode) return true;
+            if (ReplaysLeft <= 0) return false;
+            ReplaysLeft--;
+            Crowd = Clamp(Crowd + 4);   // 경기 지연
+            return true;
+        }
+
+        public bool TryVar()
+        {
+            if (VarLeft <= 0) return false;
+            VarLeft--;
+            Crowd = Clamp(Crowd + 8);
+            return true;
+        }
+
+        /// <summary>판정을 선언한다. 점수와 수치는 Confirm 전까지 바뀌지 않는다.</summary>
+        public Verdict Decide(Call call, Card card, bool timedOut = false)
+        {
+            Pending = new Verdict { Scenario = Current, Call = call, Card = card, TimedOut = timedOut };
+            return Pending;
+        }
+
+        /// <summary>판정이 맞아도 항의는 올 수 있고, 틀려도 없을 수 있다. 페널티킥에는 반드시 온다.</summary>
+        public bool RollProtest(Verdict v)
+        {
+            if (v.Scenario.InBox && v.Call == Call.Foul) return true;
+            int chance = League.ProtestBase + Crowd / 4;
+            if (!v.CallCorrect) chance += 30;
+            if (v.Card != Card.None) chance += 15;
+            if (v.Scenario.InBox && v.Call != Call.PlayOn) chance += 10;
+            if (v.Scenario.Protester == Temper.Hothead) chance += 15;
+            if (v.Scenario.Protester == Temper.Calm) chance -= 15;
+            return random.Next(100) < Math.Min(95, Math.Max(0, chance));
+        }
+
+        /// <summary>
+        /// 부심·대기심과 무전으로 상의한다. 돌려주는 값은 두 사람의 의견이며 틀릴 수도 있다.
+        /// 상위 리그일수록 장면이 미묘해 의견이 덜 정확하다.
+        /// </summary>
+        public Call[] Consult()
+        {
+            if (Pending == null || Pending.Reviewed) throw new InvalidOperationException("상의할 판정이 없습니다.");
+            Pending.Reviewed = true;
+            Pending.OriginalCall = Pending.Call;
+            Pending.OriginalCard = Pending.Card;
+            Crowd = Clamp(Crowd + 6);   // 경기 지연
+            return new[] { Opinion(), Opinion() };
+        }
+
+        Call Opinion()
+        {
+            var truth = Current.CorrectCall;
+            if (random.Next(100) < 80 - LeagueIndex * 7) return truth;
+            switch (Current.Incident)
+            {
+                case Incident.Offside:
+                case Incident.Onside: return truth == Call.Offside ? Call.PlayOn : Call.Offside;
+                case Incident.Handball:
+                case Incident.NaturalArm: return truth == Call.Foul ? Call.PlayOn : Call.Foul;
+                default: return truth == Call.PlayOn ? Call.Foul : Call.PlayOn;
+            }
+        }
+
+        /// <summary>상의한 뒤 판정을 바꾼다.</summary>
+        public void Revise(Call call, Card card)
+        {
+            if (Pending == null || !Pending.Reviewed) throw new InvalidOperationException("상의한 뒤에만 바꿀 수 있습니다.");
+            Pending.Call = call;
+            Pending.Card = card;
+        }
+
+        /// <summary>판정을 확정하고 점수와 수치에 반영한다.</summary>
+        public Verdict Confirm()
+        {
+            if (Pending == null) throw new InvalidOperationException("확정할 판정이 없습니다.");
+            var v = Pending;
+            Pending = null;
+            v.Score = (v.CallCorrect ? 70 : 0) + (v.CallCorrect && v.CardCorrect ? 30 : 0);
+            Verdicts.Add(v);
+
+            if (v.Score == 100) Control = Clamp(Control + 5);
+            else if (v.CallCorrect) Control = Clamp(Control - 4);
+            else
+            {
+                Control = Clamp(Control - 12);
+                Crowd = Clamp(Crowd + 12);
+            }
+            if (v.TimedOut) Control = Clamp(Control - 5);
+            return v;
+        }
+
+        public void Next()
+        {
+            Index++;
+            Crowd = Clamp(Crowd - 3);
+        }
+
+        public int Accuracy
+        {
+            get
+            {
+                if (Verdicts.Count == 0) return 0;
+                int sum = 0;
+                foreach (var v in Verdicts) sum += v.Score;
+                return sum / Verdicts.Count;
+            }
+        }
+
+        public int Rating { get { return (Accuracy * 8 + Control * 2) / 10; } }
+        public bool Promoted { get { return Finished && Rating >= League.PassRating; } }
+
+        static int Clamp(int value) { return Math.Max(0, Math.Min(100, value)); }
+    }
+}
