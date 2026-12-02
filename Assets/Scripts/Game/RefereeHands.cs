@@ -9,6 +9,7 @@ namespace RefereeGame.Game
     {
         readonly Transform left, right, finger;
         readonly Transform yellow, red;
+        float runAmount, runPhase;
         Gesture current;
         float started;
 
@@ -58,9 +59,26 @@ namespace RefereeGame.Game
             red.gameObject.SetActive(gesture == Gesture.RedCard);
         }
 
+        /// <summary>뛰는 동안 화면 아래 양옆으로 팔이 번갈아 올라온다.</summary>
+        public void Swing(float amount, float phase)
+        {
+            runAmount = amount;
+            runPhase = phase;
+        }
+
         public void Update()
         {
-            if (current == Gesture.None) return;
+            if (current == Gesture.None)
+            {
+                bool running = runAmount > 0.25f;
+                right.gameObject.SetActive(running);
+                left.gameObject.SetActive(running);
+                if (!running) return;
+                float wave = Mathf.Sin(runPhase);
+                right.localPosition = new Vector3(0.52f, -0.42f + Mathf.Max(0, wave) * 0.22f * runAmount, 0.6f + wave * 0.06f);
+                left.localPosition = new Vector3(-0.52f, -0.42f + Mathf.Max(0, -wave) * 0.22f * runAmount, 0.6f - wave * 0.06f);
+                return;
+            }
             float age = Time.time - started;
             if (age > 2.2f)
             {

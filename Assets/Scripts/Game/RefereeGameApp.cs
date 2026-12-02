@@ -70,6 +70,9 @@ namespace RefereeGame.Game
         void Update()
         {
             stage.Stadium.Animate(Time.time);
+            // 팔 흔들림은 장면이 흐를 때만 보인다.
+            bool moving = (phase == Phase.Watching && !paused) || (phase == Phase.Sequence && (replayingPlay || play.Step == Step.Live));
+            hands.Swing(moving ? stage.RunAmount : 0f, stage.RunPhase);
             hands.Update();
 
             if (phase == Phase.Sequence) UpdateSequence();

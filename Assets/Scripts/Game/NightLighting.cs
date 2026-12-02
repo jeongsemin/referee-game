@@ -48,6 +48,9 @@ namespace RefereeGame.Game
             colors.saturation.value = 8f;
             var vignette = profile.Add<Vignette>(true);
             vignette.intensity.value = 0.22f;
+            // 심판 몸에 단 광각 카메라의 약한 휘어짐
+            var lens = profile.Add<LensDistortion>(true);
+            lens.intensity.value = -0.18f;
             volume.sharedProfile = profile;
         }
 
