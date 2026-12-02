@@ -66,13 +66,14 @@ namespace RefereeGame.Game
             Shapes.Make(PrimitiveType.Cube, goalArea, new Vector3(0, 2.44f, 11), new Vector3(7.44f, 0.12f, 0.12f), Color.white);
         }
 
+        // 잔디 질감은 ambientCG의 CC0 텍스처다(Assets/Resources/Grass/SOURCE.txt).
         void BuildPitch()
         {
-            for (int i = -6; i <= 6; i++)
-            {
-                var green = i % 2 == 0 ? new Color(0.09f, 0.30f, 0.10f) : new Color(0.11f, 0.35f, 0.12f);
-                Shapes.Make(PrimitiveType.Cube, root, new Vector3(0, -0.06f, i * 6f), new Vector3(90, 0.1f, 6), green);
-            }
+            var pitch = Shapes.Make(PrimitiveType.Cube, root, new Vector3(0, -0.06f, 0), new Vector3(90, 0.1f, 78), Color.white);
+            var material = new Material(Resources.Load<Shader>("Grass/Pitch"));
+            material.SetTexture("_BaseMap", Resources.Load<Texture2D>("Grass/GrassColor"));
+            material.SetTexture("_NormalMap", Resources.Load<Texture2D>("Grass/GrassNormal"));
+            pitch.GetComponent<Renderer>().sharedMaterial = material;
         }
 
         static void Line(Transform parent, Vector3 position, Vector3 scale)

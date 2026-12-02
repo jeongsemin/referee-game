@@ -1,0 +1,4 @@
+GrassColor.jpg, GrassNormal.jpg
+  원본: Grass005 (Grass005_1K-JPG의 Color, NormalGL), ambientCG.com  https://ambientcg.com/a/Grass005
+  라이선스: Creative Commons CC0 1.0 Universal (https://docs.ambientcg.com/license/)
+  이 두 파일은 저장소의 "All rights reserved" 대상이 아닙니다.
