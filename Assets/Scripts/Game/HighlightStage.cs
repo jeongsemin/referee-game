@@ -112,6 +112,7 @@ namespace RefereeGame.Game
 
         public void Load(Scenario next, int seed)
         {
+            protester = null;
             ShowOnly();
             ball.gameObject.SetActive(true);
             counterGoal.gameObject.SetActive(false);
@@ -285,51 +286,114 @@ namespace RefereeGame.Game
 
         static float Part(float t, float from, float to) { return Mathf.Clamp01((t - from) / (to - from)); }
 
+        /// <summary>
+        /// (시각, x, z) 지점을 차례로 지나는 달리기. 마지막에 도착하면 공을 바라보고 선다.
+        /// 거리를 누적해 다리 동작을 맞추므로 시간만 바꾸면 그대로 재현된다.
+        /// </summary>
+        static void Follow(PlayerFigure figure, float t, Vector3 look, params Vector3[] keys)
+        {
+            float travelled = 0;
+            var at = new Vector3(keys[0].y, 0, keys[0].z);
+            var heading = look - at;
+            float speed = 0;
+            for (int i = 1; i < keys.Length && t > keys[i - 1].x; i++)
+            {
+                var from = new Vector3(keys[i - 1].y, 0, keys[i - 1].z);
+                var to = new Vector3(keys[i].y, 0, keys[i].z);
+                float part = Part(t, keys[i - 1].x, keys[i].x);
+                float length = Vector3.Distance(from, to);
+                at = Vector3.Lerp(from, to, part);
+                travelled += length * part;
+                bool moving = part < 1f && length > 0.1f;
+                heading = moving ? to - from : look - at;
+                speed = moving ? length / (keys[i].x - keys[i - 1].x) : 0;
+            }
+            figure.Place(at, heading);
+            if (speed > 0) figure.Run(travelled, speed);
+        }
+
+        // (시각, x, z)
+        static Vector3 Key(float time, float x, float z) { return new Vector3(time, x, z); }
+
         /// <summary>태클(1.9초) → 청해 5번이 공을 잡아 역습 → 슛(6.4초) → 득점(7.2초).</summary>
         public void PoseSequence(float t, bool foul)
         {
             attacker.Reset(); defender.Reset(); passer.Reset(); support.Reset(); keeper.Reset();
+            foreach (var figure in others) figure.Reset();
 
+            var pickup = new Vector3(-1.2f, 0, -3f);
+            var shootFrom = new Vector3(0.5f, 0, -18f);
+            var dribble = new Vector3(0.05f, 0.12f, -0.7f);
+            var atContact = new Vector3(0.1f, 0.12f, 0.55f);
+            var goalAt = new Vector3(3f, 1.1f, -27f);
+
+            // 공: 홍룡 9번 → 태클 → 청해 5번 → 골대
             float approach = Part(t, 0, Moment);
             var attackerAt = Vector3.Lerp(new Vector3(0, 0, -7), new Vector3(0, 0, -0.1f), approach);
             attackerAt.z += Part(t, Moment, Moment + 0.5f) * 0.7f;
-            attacker.Place(attackerAt, Vector3.forward);
-            if (t < Moment) attacker.Run(6.9f * approach, 6.9f / Moment);
-            else attacker.Fall(Part(t, Moment, Moment + 0.5f), false);
-
-            // 파울은 다리 깊숙이, 정상 태클은 공만 닿는 거리에서 멈춘다.
-            float stop = foul ? 0.55f : 1.15f;
-            defender.Place(Vector3.Lerp(new Vector3(4, 0, 0.35f), new Vector3(stop, 0, 0.15f), approach * approach), Vector3.left);
-            if (t < Moment - 0.45f) defender.Run((4f - stop) * approach * approach, (4f - stop) / Moment);
-            else defender.Tackle(Part(t, Moment - 0.45f, Moment - 0.05f));
-
-            // 청해 5번: 흐른 공을 잡고 반대편 골대로 달린다.
-            var pickup = new Vector3(-1.2f, 0, -3f);
-            var shootFrom = new Vector3(0.5f, 0, -18f);
-            float toBall = Part(t, 0.8f, 2.7f), carry = Part(t, 2.7f, 6.4f);
-            var runnerStart = new Vector3(-3, 0, 3);
-            var runnerAt = t < 2.7f ? Vector3.Lerp(runnerStart, pickup, toBall) : Vector3.Lerp(pickup, shootFrom, carry);
-            support.Place(runnerAt, t < 2.7f ? pickup - runnerStart : shootFrom - pickup);
-            if (t < 2.7f) support.Run(Vector3.Distance(runnerStart, pickup) * toBall, 4f);
-            else if (t < 6.4f) support.Run(Vector3.Distance(pickup, shootFrom) * carry, 4.5f);
-            else if (t > PlaySequence.GoalTime) support.Protest(t);   // 골 세리머니
-
-            // 홍룡 10번이 뒤쫓는다.
-            float chase = Part(t, 2.2f, 7f);
-            passer.Place(Vector3.Lerp(new Vector3(4, 0, -4), new Vector3(2.5f, 0, -17f), chase), new Vector3(-0.1f, 0, -1));
-            if (t > 2.2f && t < 7f) passer.Run(13f * chase, 3.5f);
-
-            keeper.Place(new Vector3(Mathf.Lerp(0, -0.9f, Part(t, 6.5f, 7f)), 0, -25f), Vector3.forward);
-            if (t > 6.6f) keeper.Fall(Part(t, 6.6f, 7.1f), true);
-
-            var dribble = new Vector3(0.05f, 0.12f, -0.7f);
-            var atContact = new Vector3(0.1f, 0.12f, 0.55f);
+            float carry = Part(t, 2.7f, 6.4f);
             Vector3 ballAt;
             if (t < Moment) ballAt = attackerAt + new Vector3(0.1f, 0.12f, 0.65f);
             else if (t < 2.7f) ballAt = Vector3.Lerp(atContact, pickup + dribble, Part(t, Moment, 2.7f));
-            else if (t < 6.4f) ballAt = runnerAt + dribble;
-            else ballAt = Vector3.Lerp(shootFrom + dribble, new Vector3(2.4f, 0.5f, -27f), Part(t, 6.4f, PlaySequence.GoalTime));
+            else if (t < 6.4f) ballAt = Vector3.Lerp(pickup, shootFrom, carry) + dribble;
+            else
+            {
+                float flight = Part(t, 6.4f, PlaySequence.GoalTime);
+                ballAt = Vector3.Lerp(shootFrom + dribble, goalAt, flight);
+                ballAt.y += Mathf.Sin(flight * Mathf.PI) * 0.45f;
+                if (t > PlaySequence.GoalTime) ballAt.y = Mathf.Lerp(goalAt.y, 0.12f, Part(t, PlaySequence.GoalTime, 7.6f));
+            }
             ball.localPosition = ballAt;
+
+            // 홍룡 9번: 넘어졌다가 일어나 뒤따라간다.
+            if (t < 3.2f)
+            {
+                attacker.Place(attackerAt, Vector3.forward);
+                if (t < Moment) attacker.Run(6.9f * approach, 6.9f / Moment);
+                else attacker.Fall(Part(t, Moment, Moment + 0.5f), false);
+            }
+            else if (t < 3.9f)
+            {
+                attacker.Place(attackerAt, Vector3.forward);
+                attacker.Fall(1f - Part(t, 3.2f, 3.9f), false);
+            }
+            else Follow(attacker, t, ballAt, Key(3.9f, 0, 0.6f), Key(7.6f, -1f, -12f));
+
+            // 청해 4번: 파울은 다리 깊숙이, 정상 태클은 공만 닿는 거리에서 멈춘다.
+            float stop = foul ? 0.55f : 1.15f;
+            var tackleAt = new Vector3(stop, 0, 0.15f);
+            if (t < PlaySequence.StopTime)
+            {
+                defender.Place(Vector3.Lerp(new Vector3(4, 0, 0.35f), tackleAt, approach * approach), Vector3.left);
+                if (t < Moment - 0.45f) defender.Run((4f - stop) * approach * approach, (4f - stop) / Moment);
+                else defender.Tackle(Part(t, Moment - 0.45f, Moment - 0.05f));
+            }
+            else if (t < 3.6f)
+            {
+                defender.Place(tackleAt, Vector3.left);
+                defender.Tackle(1f - Part(t, PlaySequence.StopTime, 3.6f));
+            }
+            else Follow(defender, t, ballAt, Key(3.6f, stop, 0.15f), Key(7.4f, 2.5f, -9f));
+
+            // 청해 5번: 흐른 공을 잡고 반대편 골대로 달린다.
+            Follow(support, t, goalAt, Key(0.8f, -3f, 3f), Key(2.7f, pickup.x, pickup.z),
+                Key(6.4f, shootFrom.x, shootFrom.z), Key(7.2f, 0.2f, -19f), Key(8.6f, -5f, -22f));
+            if (t > PlaySequence.GoalTime) support.Protest(t);   // 골 세리머니
+
+            // 나머지 선수도 공의 흐름을 따라 움직인다.
+            Follow(passer, t, ballAt, Key(0f, 4f, -7f), Key(1.9f, 3f, -3.5f), Key(7f, 2.2f, -17.5f), Key(8.2f, 1.8f, -20f));
+            Follow(others[0], t, ballAt, Key(0.2f, 6f, -5f), Key(2.2f, 5f, -2f), Key(7.4f, 3.5f, -14f));
+            Follow(others[1], t, ballAt, Key(0f, 7f, -1.5f), Key(2f, 6.5f, -4f), Key(7.2f, 6f, -19f), Key(8.4f, 3f, -21f));
+            Follow(others[2], t, ballAt, Key(0.4f, 9f, 2f), Key(2.4f, 7f, -1f), Key(7.8f, 7f, -13f));
+            Follow(others[3], t, ballAt, Key(0.1f, 8f, 6f), Key(2.5f, 6f, 2f), Key(8f, 8f, -8f));
+
+            // 골키퍼: 공 쪽으로 자리를 옮기다가 슛이 날아가는 방향으로 몸을 던진다.
+            // 골키퍼는 +z를 보므로 자기 오른쪽이 +x다.
+            float side = Mathf.Sign(goalAt.x);
+            float set = Mathf.Clamp(ballAt.x * 0.4f, -0.6f, 0.6f) * (1f - Part(t, 5.8f, 6.4f));
+            float dive = Part(t, 6.55f, 7.1f);
+            keeper.Place(new Vector3(set + side * 0.8f * dive, 0, -25f), Vector3.forward);
+            if (dive > 0) keeper.Dive(dive, side);
         }
 
         /// <summary>심판은 접촉을 지켜본 뒤 역습을 따라 뛴다.</summary>
@@ -346,20 +410,75 @@ namespace RefereeGame.Game
             camera.fieldOfView = 46f + 8f * running;
         }
 
-        /// <summary>항의하러 다가오는 선수. progress 0→1.</summary>
-        public void PoseProtest(Call call, float progress, float time)
+        PlayerFigure protester;
+        Vector3 protestFrom, protestTo, protestFacing;
+        Quaternion protestLookFrom, protestLookTo;
+        float protestDown, protestRise, protestWalk, protestFov;
+        bool protestSliding;
+
+        /// <summary>
+        /// 항의를 시작한다. 선수는 지금 있는 자리에서(넘어져 있으면 일어나서) 심판에게 온다.
+        /// 걸리는 시간(초)을 돌려준다.
+        /// </summary>
+        public float BeginProtest(Call call)
         {
-            var eye = camera.transform.position;
-            var ahead = camera.transform.forward;
-            ahead.y = 0;
-            ahead.Normalize();
-            var near = new Vector3(eye.x, 0, eye.z) + ahead * 2.8f;
             // 내 판정으로 손해를 본 쪽이 항의한다(정답이 드러나지 않게).
-            var protester = call == Call.Foul ? defender : attacker;
+            protester = call == Call.Foul ? defender : attacker;
+            protestFrom = protester.Root.localPosition;
+            protestDown = protester.Down;
+            protestSliding = protester.Sliding;
+
+            var eye = new Vector3(camera.transform.position.x, 0, camera.transform.position.z);
+            var away = protestFrom - eye;
+            away.y = 0;
+            float distance = away.magnitude;
+            away.Normalize();
+            protestTo = eye + away * Mathf.Min(distance, 2.8f);
+            protestFacing = -away;
+
+            protestLookFrom = camera.transform.rotation;
+            protestLookTo = Quaternion.LookRotation(protestTo + Vector3.up * 1.2f - camera.transform.position);
+            protestFov = camera.fieldOfView;
+
+            protestRise = protestDown > 0.05f ? 0.6f : 0f;
+            protestWalk = Mathf.Clamp(Vector3.Distance(protestFrom, protestTo) / 4.5f, 0.6f, 3.5f);
+            return protestRise + protestWalk;
+        }
+
+        /// <summary>progress 0→1. 심판은 다가오는 선수 쪽으로 고개를 돌린다.</summary>
+        public void PoseProtest(float progress, float time)
+        {
+            float elapsed = progress * (protestRise + protestWalk);
             protester.Reset();
-            protester.Place(Vector3.Lerp(near + ahead * 5f, near, progress), -ahead);
-            if (progress < 1f) protester.Run(5f * progress, 4.5f);
-            else protester.Protest(time);
+            if (elapsed < protestRise)
+            {
+                protester.Place(protestFrom, protestFacing);
+                float down = protestDown * (1f - elapsed / protestRise);
+                if (protestSliding) protester.Tackle(down);
+                else protester.Fall(down, false);
+            }
+            else
+            {
+                float walk = Mathf.Clamp01((elapsed - protestRise) / protestWalk);
+                protester.Place(Vector3.Lerp(protestFrom, protestTo, walk), protestFacing);
+                float length = Vector3.Distance(protestFrom, protestTo);
+                if (progress < 1f) protester.Run(length * walk, length / protestWalk);
+                else protester.Protest(time);
+            }
+
+            float turn = Mathf.SmoothStep(0, 1, Mathf.Clamp01(elapsed / 0.9f));
+            camera.transform.rotation = Quaternion.Slerp(protestLookFrom, protestLookTo, turn);
+            camera.fieldOfView = Mathf.Lerp(protestFov, 50f, turn);
+        }
+
+        /// <summary>장면을 다시 그린 뒤에도 항의하던 선수가 사라지지 않고 앞에 서 있게 한다.</summary>
+        public void HoldProtester()
+        {
+            if (protester == null) return;
+            protester.Reset();
+            protester.Place(protestTo, protestFacing);
+            camera.transform.rotation = protestLookTo;
+            camera.fieldOfView = 50f;
         }
     }
 }

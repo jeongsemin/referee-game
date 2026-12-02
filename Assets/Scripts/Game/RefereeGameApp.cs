@@ -29,7 +29,7 @@ namespace RefereeGame.Game
         string lastMood;   // 직전에 확정한 판정에 대한 관중 분위기
         Call[] opinions;   // 무전으로 들은 의견
         bool reviewing;
-        float clock, speed = 1f, timeLeft, protestProgress;
+        float clock, speed = 1f, timeLeft, protestProgress, protestSeconds = 1f;
         bool paused, streamerMode, replaying, usingVar;
         int unlocked, seed;
         Vector2 scroll;
@@ -93,8 +93,8 @@ namespace RefereeGame.Game
             }
             else if (phase == Phase.Protest)
             {
-                protestProgress = Mathf.Min(1f, protestProgress + Time.deltaTime * 0.9f);
-                stage.PoseProtest(verdict.Call, protestProgress, Time.time);
+                protestProgress = Mathf.Min(1f, protestProgress + Time.deltaTime / protestSeconds);
+                stage.PoseProtest(protestProgress, Time.time);
             }
         }
 
@@ -136,6 +136,7 @@ namespace RefereeGame.Game
             if (!replaying) timeLeft = match.League.DecisionSeconds;
             usingVar = false;
             stage.Look(position);
+            if (reviewing) stage.HoldProtester();
             phase = Phase.Deciding;
         }
 
@@ -154,10 +155,16 @@ namespace RefereeGame.Game
             Gesturing();
             if (match.RollProtest(verdict))
             {
-                protestProgress = 0;
+                StartProtest(verdict.Call);
                 phase = Phase.Protest;
             }
             else Finish();
+        }
+
+        void StartProtest(Call call)
+        {
+            protestProgress = 0;
+            protestSeconds = stage.BeginProtest(call);
         }
 
         // 판정에 맞는 손동작
@@ -165,6 +172,7 @@ namespace RefereeGame.Game
         {
             stage.Pose(HighlightStage.Duration);
             stage.Look(position);
+            if (reviewing) stage.HoldProtester();
             hands.Show(verdict.Card == Card.Red ? Gesture.RedCard
                 : verdict.Card == Card.Yellow ? Gesture.YellowCard
                 : verdict.Call == Call.PlayOn ? Gesture.PlayOn
@@ -186,6 +194,7 @@ namespace RefereeGame.Game
             hands.Show(Gesture.None);
             stage.Pose(HighlightStage.Duration);
             stage.Look(position);
+            stage.HoldProtester();
             phase = Phase.Deciding;
         }
 

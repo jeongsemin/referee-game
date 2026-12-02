@@ -10,6 +10,9 @@ namespace RefereeGame.Game
         readonly Transform body, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow;
 
         public readonly RunStyle Style;
+        /// <summary>바닥에 내려간 정도(0~1). 일어나는 동작을 이어 그릴 때 쓴다.</summary>
+        public float Down { get; private set; }
+        public bool Sliding { get; private set; }
         readonly float variation;   // 같은 유형이라도 선수마다 ±6%
 
         static readonly Color[] Skins =
@@ -68,6 +71,8 @@ namespace RefereeGame.Game
 
         public void Reset()
         {
+            Down = 0;
+            Sliding = false;
             body.localPosition = Vector3.zero;
             body.localRotation = Quaternion.identity;
             leftLeg.localRotation = rightLeg.localRotation = Quaternion.identity;
@@ -118,6 +123,8 @@ namespace RefereeGame.Game
         /// <summary>슬라이딩 태클. amount 0→1.</summary>
         public void Tackle(float amount)
         {
+            Down = amount;
+            Sliding = true;
             body.localPosition = new Vector3(0, -0.55f * amount, 0);
             body.localRotation = Quaternion.Euler(-35f * amount, 0, 0);
             rightLeg.localRotation = Quaternion.Euler(-55f * amount, 0, 0);
@@ -130,6 +137,8 @@ namespace RefereeGame.Game
         /// <summary>앞으로 넘어짐. flail이 true면 두 팔을 과장해서 든다.</summary>
         public void Fall(float amount, bool flail)
         {
+            Down = amount;
+            Sliding = false;
             body.localRotation = Quaternion.Euler(85f * amount, 0, 0);
             body.localPosition = new Vector3(0, 0.12f * amount, 0);
             float arms = flail ? -170f : -80f;
@@ -138,6 +147,19 @@ namespace RefereeGame.Game
             leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(-20f * amount, 0, 0);
             leftKnee.localRotation = Quaternion.Euler((flail ? 95f : 30f) * amount, 0, 0);
             rightKnee.localRotation = Quaternion.Euler((flail ? 70f : 15f) * amount, 0, 0);
+        }
+
+        /// <summary>골키퍼 다이빙. side 1은 자기 오른쪽, -1은 왼쪽. amount 0→1 동안 몸을 눕히며 뛰어오른다.</summary>
+        public void Dive(float amount, float side)
+        {
+            float jump = Mathf.Sin(amount * Mathf.PI * 0.75f);
+            body.localRotation = Quaternion.Euler(0, 0, -side * 80f * amount);
+            body.localPosition = new Vector3(0, 0.75f * jump, 0);
+            leftArm.localRotation = Quaternion.Euler(0, 0, -170f * amount);
+            rightArm.localRotation = Quaternion.Euler(0, 0, 170f * amount);
+            leftElbow.localRotation = rightElbow.localRotation = Quaternion.identity;
+            // 차고 오른 뒤 반대쪽 다리가 접힌다.
+            (side > 0 ? leftKnee : rightKnee).localRotation = Quaternion.Euler(60f * amount, 0, 0);
         }
 
         public void ArmOut(float amount)

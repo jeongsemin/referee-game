@@ -37,7 +37,11 @@ namespace RefereeGame.Game
             {
                 playTime = Mathf.Min(replayEnd, playTime + Time.deltaTime * replayRate);
                 ShowPlay(playTime);
-                if (playTime >= replayEnd) replayingPlay = false;
+                if (playTime >= replayEnd)
+                {
+                    replayingPlay = false;
+                    ShowSettled();
+                }
             }
             else if (play.Step == Step.Live)
             {
@@ -46,12 +50,23 @@ namespace RefereeGame.Game
                 playTime += Time.deltaTime * rate;
                 play.Advance(playTime);
                 ShowPlay(Mathf.Min(playTime, PlaySequence.EndTime));
+                if (play.Step == Step.Protest) StartProtest(SequenceProtestCall);
             }
             else if (play.Step == Step.Protest)
             {
-                protestProgress = Mathf.Min(1f, protestProgress + Time.deltaTime * 0.9f);
-                stage.PoseProtest(play.AfterGoal ? Call.PlayOn : Call.Foul, protestProgress, Time.time);
+                protestProgress = Mathf.Min(1f, protestProgress + Time.deltaTime / protestSeconds);
+                stage.PoseProtest(protestProgress, Time.time);
             }
+        }
+
+        // 득점 뒤에는 홍룡(공격), 휘슬 뒤에는 청해(수비)가 항의한다.
+        Call SequenceProtestCall { get { return play.AfterGoal ? Call.PlayOn : Call.Foul; } }
+
+        // 판정이 오가는 동안의 화면: 멈춘 장면 앞에 항의한 선수가 서 있다.
+        void ShowSettled()
+        {
+            ShowPlay(LastShown);
+            stage.HoldProtester();
         }
 
         void Replay(float end, float rate)
@@ -108,9 +123,9 @@ namespace RefereeGame.Game
                             playOpinions = play.Consult();
                             finalCard = play.Card;
                             hands.Show(Gesture.None);
-                            ShowPlay(LastShown);
+                            ShowSettled();
                         }
-                        if (Button(play.AfterGoal ? "득점 인정, 킥오프" : "판정 유지, 프리킥")) { play.Keep(); ShowPlay(LastShown); }
+                        if (Button(play.AfterGoal ? "득점 인정, 킥오프" : "판정 유지, 프리킥")) { play.Keep(); ShowSettled(); }
                         GUILayout.EndHorizontal();
                     });
                     break;
@@ -157,14 +172,14 @@ namespace RefereeGame.Game
         void GiveCard(Card chosen)
         {
             play.ChooseCard(chosen);
-            protestProgress = 0;
+            if (play.Step == Step.Protest) StartProtest(SequenceProtestCall);
             hands.Show(chosen == Card.Red ? Gesture.RedCard : chosen == Card.Yellow ? Gesture.YellowCard : Gesture.PointFoul);
         }
 
         void Settle(bool foul)
         {
             play.FinalDecision(foul, finalCard);
-            ShowPlay(LastShown);
+            ShowSettled();
             hands.Show(!foul ? Gesture.PlayOn : play.Card == Card.Red ? Gesture.RedCard
                 : play.Card == Card.Yellow ? Gesture.YellowCard : Gesture.PointFoul);
         }
