@@ -4,7 +4,9 @@ namespace RefereeGame.Core
 {
     public enum Stage
     {
-        Kickoff,      // 심판의 킥오프 휘슬을 기다린다
+        Intro,        // 팀 소개
+        CoinToss,     // 동전 던지기
+        Kickoff,      // 선수 위치를 확인하고 킥오프 휘슬을 분다
         OpenPlay,     // 일반 진행: 시계가 빠르게 흐른다
         Scene,        // 판정 장면
         HalfWhistle,  // 추가시간까지 끝나 종료 휘슬을 기다린다
@@ -36,6 +38,27 @@ namespace RefereeGame.Core
         public readonly float BridgeSeconds;
         public float Elapsed { get; private set; }
 
+        /// <summary>동전 던지기: 홍룡 주장이 부른 면과 실제로 나온 면.</summary>
+        public bool CalledHeads { get; private set; }
+        public bool Heads { get; private set; }
+        public bool Tossed { get; private set; }
+        public Side TossWinner { get { return CalledHeads == Heads ? Side.Attack : Side.Defence; } }
+        /// <summary>이긴 팀이 킥오프를 골랐는가. 아니면 진영을 골랐고 상대가 킥오프한다.</summary>
+        public bool WinnerTakesKickoff { get; private set; }
+        /// <summary>지금 하프에 킥오프하는 팀. Attack이 홍룡이다. 후반은 반대 팀이다.</summary>
+        public Side KickoffTeam
+        {
+            get
+            {
+                var first = WinnerTakesKickoff ? TossWinner : Other(TossWinner);
+                return Half == 1 ? first : Other(first);
+            }
+        }
+        /// <summary>킥오프를 기다리는데 상대 선수가 센터서클 안에 있다.</summary>
+        public bool Encroaching { get; private set; }
+
+        static Side Other(Side side) { return side == Side.Attack ? Side.Defence : Side.Attack; }
+
         readonly Random random;
         float fromMinute, toMinute;
         int stoppages;
@@ -51,7 +74,49 @@ namespace RefereeGame.Core
             float rest = TargetSeconds - 90f - count * SceneSeconds;
             BridgeSeconds = Math.Max(12f, Math.Min(35f, rest / (count + 2)));
             Half = 1;
+            Stage = Stage.Intro;
+        }
+
+        /// <summary>팀 소개를 마치고 주장들을 부른다.</summary>
+        public void CallCaptains()
+        {
+            Require(Stage.Intro);
+            CalledHeads = random.Next(2) == 0;
+            Stage = Stage.CoinToss;
+        }
+
+        public void TossCoin()
+        {
+            Require(Stage.CoinToss);
+            if (Tossed) throw new InvalidOperationException("동전은 한 번만 던집니다.");
+            Heads = random.Next(2) == 0;
+            WinnerTakesKickoff = random.Next(2) == 0;
+            Tossed = true;
+        }
+
+        /// <summary>선수들을 킥오프 위치로 보낸다.</summary>
+        public void TakePositions()
+        {
+            Require(Stage.CoinToss);
+            if (!Tossed) throw new InvalidOperationException("동전을 먼저 던지세요.");
+            EnterKickoff();
+        }
+
+        void EnterKickoff()
+        {
             Stage = Stage.Kickoff;
+            Event = null;
+            Encroaching = random.Next(100) < 40;
+        }
+
+        /// <summary>선수 위치를 정리시킨다. 실제로 잘못 선 선수가 있었으면 true.</summary>
+        public bool ClearPlayers()
+        {
+            Require(Stage.Kickoff);
+            bool was = Encroaching;
+            Encroaching = false;
+            Event = was ? "센터서클 안의 선수를 내보냈습니다." : "모두 제자리에 있습니다.";
+            return was;
         }
 
         int HalfEnd { get { return Half * 45; } }
@@ -62,7 +127,7 @@ namespace RefereeGame.Core
         {
             get
             {
-                if (Stage == Stage.Kickoff) return (Half - 1) * 45;
+                if (Stage == Stage.Intro || Stage == Stage.CoinToss || Stage == Stage.Kickoff) return (Half - 1) * 45;
                 if (Stage == Stage.Scene) return Session.Current.Minute;
                 if (Stage == Stage.OpenPlay) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
                 return toMinute;
@@ -85,6 +150,13 @@ namespace RefereeGame.Core
         {
             if (Stage == Stage.Kickoff)
             {
+                // 위치가 잘못된 채 시작하면 킥오프를 다시 해야 한다.
+                if (Encroaching)
+                {
+                    Encroaching = false;
+                    Event = "상대 선수가 센터서클 안에 있었습니다. 킥오프를 다시 합니다.";
+                    return;
+                }
                 Event = Half == 1 ? "전반 시작" : "후반 시작";
                 Open((Half - 1) * 45);
             }
@@ -103,7 +175,7 @@ namespace RefereeGame.Core
             stoppages = 0;
             Added = 0;
             addedAnnounced = false;
-            Stage = Stage.Kickoff;
+            EnterKickoff();
         }
 
         /// <summary>일반 진행을 dt초만큼 흘린다.</summary>

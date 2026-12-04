@@ -8,6 +8,8 @@ namespace RefereeGame.Game
     {
         MatchFlow flow;
         float openTime;
+        float sceneTime, tossedAt, clearedAt;
+        bool wasEncroaching;
         float cheerUntil;
         Side cheerSide;
 
@@ -16,7 +18,11 @@ namespace RefereeGame.Game
             flow = new MatchFlow(match, seed);
             openTime = 0;
             cheerUntil = 0;
-            ShowField();
+            stage.LoadIntro();
+            stage.PoseIntro(0);
+            hands.Show(Gesture.None);
+            sceneTime = 0;
+            phase = Phase.Flow;
         }
 
         // 판정 장면이 아닌 화면으로 돌아간다.
@@ -30,6 +36,10 @@ namespace RefereeGame.Game
 
         void UpdateFlow()
         {
+            sceneTime += Time.deltaTime;
+            if (flow.Stage == Stage.Intro) stage.PoseIntro(sceneTime);
+            else if (flow.Stage == Stage.CoinToss) stage.PoseCoinToss(sceneTime, tossedAt < 0 ? -1 : sceneTime - tossedAt, flow.Heads);
+            else if (flow.Stage == Stage.Kickoff) PoseKickoffNow();
             int home = flow.Home, away = flow.Away;
             if (flow.Stage == Stage.OpenPlay)
             {
@@ -40,6 +50,84 @@ namespace RefereeGame.Game
             if (flow.Away != away) Cheer(Side.Defence);
             if (flow.Home != home) Cheer(Side.Attack);
             if (flow.Stage == Stage.Scene) NextHighlight();
+        }
+
+        void PoseKickoffNow()
+        {
+            float inside = flow.Encroaching ? 1f : clearedAt < 0 ? 0f : 1f - Mathf.Clamp01((sceneTime - clearedAt) / 1.2f);
+            stage.PoseKickoff(sceneTime, inside, flow.KickoffTeam);
+        }
+
+        // 선수들이 자리로 걸어간 뒤 킥오프를 기다린다.
+        void ShowKickoff()
+        {
+            sceneTime = 0;
+            clearedAt = -1;
+            wasEncroaching = flow.Encroaching;
+            stage.LoadKickoff();
+            PoseKickoffNow();
+            hands.Show(Gesture.None);
+        }
+
+        static string TeamName(Side side) { return side == Side.Attack ? RedTeam : BlueTeam; }
+
+        void DrawIntro()
+        {
+            FlowPanel(match.League.Name + "   " + RedTeam + " (빨강)  대  " + BlueTeam + " (파랑)\n"
+                + "당신이 주심입니다. 판정 장면 " + match.Scenarios.Count + "개, 평점 " + match.League.PassRating + " 이상이면 통과합니다.",
+                "주장 부르기", () =>
+                {
+                    flow.CallCaptains();
+                    sceneTime = 0;
+                    tossedAt = -1;
+                });
+        }
+
+        void DrawCoinToss()
+        {
+            string called = flow.CalledHeads ? "앞면" : "뒷면";
+            if (!flow.Tossed)
+            {
+                FlowPanel(RedTeam + " 주장: \"" + called + "!\"", "동전 던지기", () =>
+                {
+                    flow.TossCoin();
+                    tossedAt = sceneTime;
+                });
+                return;
+            }
+            if (sceneTime - tossedAt < HighlightStage.TossTime) return;
+            string winner = TeamName(flow.TossWinner);
+            FlowPanel((flow.Heads ? "앞면" : "뒷면") + "입니다. " + winner + " 승리, "
+                + (flow.WinnerTakesKickoff ? "킥오프를 선택했습니다." : "진영을 선택했습니다.")
+                + "\n" + TeamName(flow.KickoffTeam) + "의 킥오프로 시작합니다.", "선수 위치로", () =>
+                {
+                    flow.TakePositions();
+                    ShowKickoff();
+                });
+        }
+
+        void DrawKickoff()
+        {
+            // 선수들이 도착하기 전에는 버튼을 보여 주지 않는다.
+            if (sceneTime < HighlightStage.WalkTime) return;
+            string text = flow.Event ?? (TeamName(flow.KickoffTeam) + "의 킥오프입니다. 선수 위치를 확인하세요.");
+            Panel(new Rect(290, 550, 700, 150), () =>
+            {
+                GUILayout.Label(text, label);
+                GUILayout.FlexibleSpace();
+                GUILayout.BeginHorizontal();
+                if (Button("선수 위치 정리") && flow.ClearPlayers()) clearedAt = sceneTime;
+                if (Button(flow.Half == 1 ? "킥오프 휘슬" : "후반 킥오프 휘슬"))
+                {
+                    flow.Whistle();
+                    hands.Show(Gesture.PointFoul);
+                    if (flow.Stage == Stage.OpenPlay) openTime = 0;
+                    // 위치 위반: 선수를 내보내고 다시 기다린다.
+                    else if (wasEncroaching) clearedAt = sceneTime;
+                    wasEncroaching = false;
+                }
+                GUILayout.EndHorizontal();
+            });
         }
 
         void Cheer(Side side)
@@ -73,14 +161,9 @@ namespace RefereeGame.Game
         {
             switch (flow.Stage)
             {
-                case Stage.Kickoff:
-                    FlowPanel((flow.Half == 1 ? "선수들이 자리를 잡았습니다." : "후반 준비가 끝났습니다.") + " 휘슬로 시작을 알리세요.",
-                        flow.Half == 1 ? "킥오프 휘슬" : "후반 킥오프 휘슬", () =>
-                        {
-                            flow.Whistle();
-                            hands.Show(Gesture.PointFoul);
-                        });
-                    break;
+                case Stage.Intro: DrawIntro(); break;
+                case Stage.CoinToss: DrawCoinToss(); break;
+                case Stage.Kickoff: DrawKickoff(); break;
 
                 case Stage.OpenPlay:
                     Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(flow.Event ?? "경기 진행 중", label));
@@ -102,7 +185,11 @@ namespace RefereeGame.Game
                     foreach (var v in match.Verdicts) if (!v.CallCorrect) wrong++;
                     // 정답 여부는 보고서 전에는 알려 주지 않는다.
                     FlowPanel("하프타임  " + RedTeam + " " + flow.Home + " : " + flow.Away + " " + BlueTeam
-                        + "\n전반에 " + match.Verdicts.Count + "번 판정했습니다.", "후반 시작 준비", () => flow.StartSecondHalf());
+                        + "\n전반에 " + match.Verdicts.Count + "번 판정했습니다.", "후반 시작 준비", () =>
+                        {
+                            flow.StartSecondHalf();
+                            ShowKickoff();
+                        });
                     break;
 
                 case Stage.FullTime:

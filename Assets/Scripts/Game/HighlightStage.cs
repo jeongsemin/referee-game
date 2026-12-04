@@ -114,6 +114,7 @@ namespace RefereeGame.Game
 
         public void Load(Scenario next, int seed)
         {
+            HideCeremony();
             protester = null;
             RunAmount = 0;
             ShowOnly();

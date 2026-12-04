@@ -150,6 +150,8 @@ static class CoreTests
                     last = flow.Minute;
                     switch (flow.Stage)
                     {
+                        case Stage.Intro: flow.CallCaptains(); break;
+                        case Stage.CoinToss: flow.TossCoin(); flow.TakePositions(); break;
                         case Stage.Kickoff:
                         case Stage.HalfWhistle: flow.Whistle(); break;
                         case Stage.OpenPlay: seconds += flow.BridgeSeconds; flow.Tick(flow.BridgeSeconds); break;
@@ -171,6 +173,48 @@ static class CoreTests
         Check(ends, "모든 장면을 거쳐 경기 종료");
         Check(length, "예상 경기 길이 10~15분");
         Check(goals, "양 팀 득점이 점수에 반영");
+
+        bool toss = true, retake = true, swap = true;
+        int encroached = 0;
+        for (int seed = 0; seed < 300; seed++)
+        {
+            var flow = new MatchFlow(new MatchSession(0, false, seed), seed);
+            flow.CallCaptains();
+            bool early = false;
+            try { flow.TakePositions(); } catch (InvalidOperationException) { early = true; }
+            flow.TossCoin();
+            bool twice = false;
+            try { flow.TossCoin(); } catch (InvalidOperationException) { twice = true; }
+            toss &= early && twice;
+            flow.TakePositions();
+            var first = flow.KickoffTeam;
+            toss &= first == (flow.WinnerTakesKickoff ? flow.TossWinner : first) && (flow.WinnerTakesKickoff || first != flow.TossWinner);
+            if (flow.Encroaching)
+            {
+                encroached++;
+                flow.Whistle();
+                retake &= flow.Stage == Stage.Kickoff && !flow.Encroaching;
+            }
+            flow.Whistle();
+            retake &= flow.Stage == Stage.OpenPlay;
+            int steps = 0;
+            while (flow.Stage != Stage.HalfTime && steps++ < 100)
+            {
+                if (flow.Stage == Stage.OpenPlay) flow.Tick(flow.BridgeSeconds);
+                else if (flow.Stage == Stage.HalfWhistle) flow.Whistle();
+                else
+                {
+                    var s = flow.Session;
+                    s.Decide(s.Current.CorrectCall, s.Current.CorrectCard);
+                    flow.ResolveScene(s.Confirm());
+                }
+            }
+            flow.StartSecondHalf();
+            swap &= flow.KickoffTeam != first;
+        }
+        Check(toss, "동전은 한 번 던진 뒤에 배치, 결과대로 킥오프 팀 결정");
+        Check(retake && encroached > 0 && encroached < 300, "위치 위반 상태의 휘슬은 킥오프를 다시 함");
+        Check(swap, "후반 킥오프는 반대 팀");
 
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         return failures;

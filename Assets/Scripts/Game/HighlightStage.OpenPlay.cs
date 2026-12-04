@@ -17,6 +17,7 @@ namespace RefereeGame.Game
 
         public void LoadOpenPlay()
         {
+            fromKickoff = false;
             Load(new RefereeGame.Core.Scenario { Incident = RefereeGame.Core.Incident.CleanTackle }, 1);
             // 앞의 넷은 홍룡, 뒤의 넷은 청해. 공은 이 순서로 돈다.
             openPlayers = new[] { attacker, passer, others[0], others[2], defender, support, others[1], others[3] };
@@ -42,7 +43,9 @@ namespace RefereeGame.Game
 
         public void PoseOpenPlay(float t)
         {
-            var ballAt = OpenBall(t);
+            // 킥오프 직후에는 첫 패스를 보여 주고, 대형에서 일반 진행으로 서서히 풀린다.
+            float spread = fromKickoff ? Mathf.SmoothStep(0, 1, (t - 1f) / 3f) : 1f;
+            var ballAt = Vector3.Lerp(KickoffBall(t), OpenBall(t), spread);
             ball.localPosition = ballAt;
 
             int pass = (int)(t / PassTime);
@@ -52,6 +55,13 @@ namespace RefereeGame.Game
                 var figure = openPlayers[i];
                 var at = OpenAt(i, t);
                 var velocity = (OpenAt(i, t + 0.1f) - at) / 0.1f;
+                if (spread < 1f)
+                {
+                    var from = KickoffSpot(i);
+                    float next = Mathf.SmoothStep(0, 1, (t - 0.9f) / 3f);
+                    velocity = (Vector3.Lerp(from, OpenAt(i, t + 0.1f), next) - Vector3.Lerp(from, at, spread)) / 0.1f;
+                    at = Vector3.Lerp(from, at, spread);
+                }
                 float pace = velocity.magnitude;
                 figure.Reset();
                 if (pace > 0.8f)
@@ -64,7 +74,11 @@ namespace RefereeGame.Game
                     figure.Place(at, ballAt - at);
                     figure.Ready(t);
                 }
-                if (i == pass % openPlayers.Length) figure.Kick(Mathf.Clamp01((part - 0.35f) / 0.5f));
+                if (spread < 1f)
+                {
+                    if (i == Kicker) figure.Kick(Mathf.Clamp01(t / 0.6f));
+                }
+                else if (i == pass % openPlayers.Length) figure.Kick(Mathf.Clamp01((part - 0.35f) / 0.5f));
             }
 
             // 심판은 옆에서 공의 흐름을 따라 움직인다.
@@ -72,6 +86,7 @@ namespace RefereeGame.Game
             const int samples = 10;
             for (int i = 0; i < samples; i++) follow += OpenBall(Mathf.Max(0, t - i * 0.35f));
             follow /= samples;
+            follow = Vector3.Lerp(Vector3.zero, follow, spread);
             var eye = new Vector3(-13f, 1.72f, follow.z * 0.5f);
             Head(eye, follow, 8f, t * 1.4f, 1.6f, SettledView);
         }
