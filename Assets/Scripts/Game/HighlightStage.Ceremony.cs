@@ -99,6 +99,43 @@ namespace RefereeGame.Game
             Head(new Vector3(-2.7f, 1.72f, 0), new Vector3(0, 0, 0), 14f, 0, 0, SettledView);
         }
 
+        public void LoadGoal()
+        {
+            LoadOpenPlay();
+            ShowCentreMarks();
+            ball.gameObject.SetActive(false);   // 공은 골망 안에 있다
+        }
+
+        /// <summary>득점한 팀은 모여 환호하고, 실점한 팀은 제자리로 걸어간다.</summary>
+        public void PoseGoal(float t, Side scorer)
+        {
+            float gather = Mathf.Clamp01(t / 1.8f);
+            float end = scorer == Side.Attack ? 1f : -1f;   // 득점한 팀이 공격하는 방향
+            var meet = new Vector3(-2f, 0, end * 7f);
+            for (int i = 0; i < openPlayers.Length; i++)
+            {
+                var figure = openPlayers[i];
+                bool scored = (i < 4) == (scorer == Side.Attack);
+                var from = Homes[i];
+                var to = scored ? meet + Quaternion.Euler(0, i % 4 * 90f + 45f, 0) * new Vector3(0, 0, 1.3f)
+                    : Vector3.Lerp(from, new Vector3(from.x, 0, end * 11f), 0.5f);
+                var at = Vector3.Lerp(from, to, gather);
+                figure.Reset();
+                if (gather < 1f)
+                {
+                    figure.Place(at, to - from);
+                    figure.Run(Vector3.Distance(from, at), scored ? 5f : 2f);
+                }
+                else
+                {
+                    figure.Place(at, scored ? meet - at : -at);
+                    if (scored) figure.Celebrate(t + i * 0.2f);
+                    else figure.Ready(t * 0.3f + i);
+                }
+            }
+            Head(new Vector3(-12f, 1.72f, end * 3f), meet, 7f, 0, 0, SettledView);
+        }
+
         public void LoadKickoff()
         {
             LoadOpenPlay();

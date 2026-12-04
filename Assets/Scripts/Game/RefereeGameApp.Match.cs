@@ -40,6 +40,7 @@ namespace RefereeGame.Game
             if (flow.Stage == Stage.Intro) stage.PoseIntro(sceneTime);
             else if (flow.Stage == Stage.CoinToss) stage.PoseCoinToss(sceneTime, tossedAt < 0 ? -1 : sceneTime - tossedAt, flow.Heads);
             else if (flow.Stage == Stage.Kickoff) PoseKickoffNow();
+            else if (flow.Stage == Stage.Goal) stage.PoseGoal(sceneTime, flow.Scorer);
             int home = flow.Home, away = flow.Away;
             if (flow.Stage == Stage.OpenPlay)
             {
@@ -50,6 +51,7 @@ namespace RefereeGame.Game
             if (flow.Away != away) Cheer(Side.Defence);
             if (flow.Home != home) Cheer(Side.Attack);
             if (flow.Stage == Stage.Scene) NextHighlight();
+            else if (flow.Stage == Stage.Goal && home + away != flow.Home + flow.Away) ShowGoal();
         }
 
         void PoseKickoffNow()
@@ -117,7 +119,7 @@ namespace RefereeGame.Game
                 GUILayout.FlexibleSpace();
                 GUILayout.BeginHorizontal();
                 if (Button("선수 위치 정리") && flow.ClearPlayers()) clearedAt = sceneTime;
-                if (Button(flow.Half == 1 ? "킥오프 휘슬" : "후반 킥오프 휘슬"))
+                if (Button(flow.Half == 1 || flow.AfterGoal ? "킥오프 휘슬" : "후반 킥오프 휘슬"))
                 {
                     flow.Whistle();
                     hands.Show(Gesture.PointFoul);
@@ -128,6 +130,15 @@ namespace RefereeGame.Game
                 }
                 GUILayout.EndHorizontal();
             });
+        }
+
+        void ShowGoal()
+        {
+            sceneTime = 0;
+            stage.LoadGoal();
+            stage.PoseGoal(0, flow.Scorer);
+            hands.Show(Gesture.None);
+            phase = Phase.Flow;
         }
 
         void Cheer(Side side)
@@ -142,7 +153,8 @@ namespace RefereeGame.Game
             int home = flow.Home;
             flow.ResolveScene(verdict);
             if (flow.Home != home) Cheer(Side.Attack);
-            ShowField();
+            if (flow.Stage == Stage.Goal) ShowGoal();
+            else ShowField();
         }
 
         void FinishMatch()
@@ -164,6 +176,16 @@ namespace RefereeGame.Game
                 case Stage.Intro: DrawIntro(); break;
                 case Stage.CoinToss: DrawCoinToss(); break;
                 case Stage.Kickoff: DrawKickoff(); break;
+
+                case Stage.Goal:
+                    FlowPanel(flow.Event + "\n" + TeamName(flow.Scorer == Side.Attack ? Side.Defence : Side.Attack) + "의 킥오프로 다시 시작합니다.",
+                        "득점 인정 (센터 스팟 지시)", () =>
+                        {
+                            flow.ConfirmGoal();
+                            ShowKickoff();
+                            hands.Show(Gesture.PointFoul);
+                        });
+                    break;
 
                 case Stage.OpenPlay:
                     Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(flow.Event ?? "경기 진행 중", label));

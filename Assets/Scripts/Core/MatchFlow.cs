@@ -9,6 +9,7 @@ namespace RefereeGame.Core
         Kickoff,      // 선수 위치를 확인하고 킥오프 휘슬을 분다
         OpenPlay,     // 일반 진행: 시계가 빠르게 흐른다
         Scene,        // 판정 장면
+        Goal,         // 득점: 심판의 득점 인정을 기다린다
         HalfWhistle,  // 추가시간까지 끝나 종료 휘슬을 기다린다
         HalfTime,
         FullTime,
@@ -50,12 +51,36 @@ namespace RefereeGame.Core
         {
             get
             {
+                // 득점 뒤에는 실점한 팀이 찬다.
+                if (AfterGoal) return Other(Scorer);
                 var first = WinnerTakesKickoff ? TossWinner : Other(TossWinner);
                 return Half == 1 ? first : Other(first);
             }
         }
         /// <summary>킥오프를 기다리는데 상대 선수가 센터서클 안에 있다.</summary>
         public bool Encroaching { get; private set; }
+
+        /// <summary>마지막으로 득점한 팀.</summary>
+        public Side Scorer { get; private set; }
+        /// <summary>득점 인정부터 재킥오프까지.</summary>
+        public bool AfterGoal { get; private set; }
+
+        /// <summary>득점을 인정하고 선수들을 중앙으로 돌려보낸다.</summary>
+        public void ConfirmGoal()
+        {
+            Require(Stage.Goal);
+            EnterKickoff();
+        }
+
+        void Scored(Side side)
+        {
+            if (side == Side.Attack) Home++;
+            else Away++;
+            stoppages++;
+            Scorer = side;
+            AfterGoal = true;
+            Stage = Stage.Goal;
+        }
 
         static Side Other(Side side) { return side == Side.Attack ? Side.Defence : Side.Attack; }
 
@@ -127,9 +152,9 @@ namespace RefereeGame.Core
         {
             get
             {
-                if (Stage == Stage.Intro || Stage == Stage.CoinToss || Stage == Stage.Kickoff) return (Half - 1) * 45;
+                if (Stage == Stage.Intro || Stage == Stage.CoinToss || (Stage == Stage.Kickoff && !AfterGoal)) return (Half - 1) * 45;
                 if (Stage == Stage.Scene) return Session.Current.Minute;
-                if (Stage == Stage.OpenPlay) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
+                if (Stage == Stage.OpenPlay || Stage == Stage.Goal || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
                 return toMinute;
             }
         }
@@ -155,6 +180,14 @@ namespace RefereeGame.Core
                 {
                     Encroaching = false;
                     Event = "상대 선수가 센터서클 안에 있었습니다. 킥오프를 다시 합니다.";
+                    return;
+                }
+                if (AfterGoal)
+                {
+                    // 득점 전에 흐르던 구간을 이어서 진행한다.
+                    AfterGoal = false;
+                    Event = "경기 재개";
+                    Stage = Stage.OpenPlay;
                     return;
                 }
                 Event = Half == 1 ? "전반 시작" : "후반 시작";
@@ -186,9 +219,9 @@ namespace RefereeGame.Core
             if (awayGoalAt == 1 && Elapsed >= BridgeSeconds * 0.6f)
             {
                 awayGoalAt = -1;
-                Away++;
-                stoppages++;
                 Event = "청해 FC 역습 득점!";
+                Scored(Side.Defence);
+                return;
             }
             if (Elapsed < BridgeSeconds) return;
 
@@ -211,23 +244,22 @@ namespace RefereeGame.Core
             if (verdict.Card != Card.None) stoppages++;
             if (verdict.Reviewed) stoppages++;
 
-            Event = null;
-            bool inBox = verdict.Scenario.InBox;
-            if (inBox && verdict.Call == Call.Foul) Goal(75, "페널티킥 성공! 홍룡 FC 득점", "페널티킥 실축");
-            else if (inBox && verdict.Call == Call.PlayOn) Goal(30, "이어진 슛이 골! 홍룡 FC 득점", null);
-
             int minute = Session.Current.Minute;
             Session.Next();
             Open(minute);
+
+            Event = null;
+            bool inBox = verdict.Scenario.InBox;
+            if (inBox && verdict.Call == Call.Foul) Shot(75, "페널티킥 성공! 홍룡 FC 득점", "페널티킥 실축");
+            else if (inBox && verdict.Call == Call.PlayOn) Shot(30, "이어진 슛이 골! 홍룡 FC 득점", null);
         }
 
-        void Goal(int chance, string scored, string missed)
+        void Shot(int chance, string scored, string missed)
         {
             if (random.Next(100) < chance)
             {
-                Home++;
-                stoppages++;
                 Event = scored;
+                Scored(Side.Attack);
             }
             else Event = missed;
         }
