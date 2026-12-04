@@ -1,12 +1,12 @@
+using RefereeGame.Core;
 using UnityEngine;
 
 namespace RefereeGame.Game
 {
-    /// <summary>판정 장면 사이의 일반 진행: 공을 돌리고 선수들이 움직인다. 시간의 순수 함수다.</summary>
+    /// <summary>판정 장면 사이의 일반 진행. 움직임은 팀 전술을 따르는 OpenPlaySim이 정한다.</summary>
     public sealed partial class HighlightStage
     {
-        const float PassTime = 1.8f;
-
+        // 장면 연출의 기준 위치 (득점 뒤 모이는 장면 등)
         static readonly Vector3[] Homes =
         {
             new Vector3(-2f, 0, -9f), new Vector3(5f, 0, -3f), new Vector3(0f, 0, 4f), new Vector3(7f, 0, 7f),
@@ -14,79 +14,66 @@ namespace RefereeGame.Game
         };
 
         PlayerFigure[] openPlayers;
+        OpenPlaySim openPlay;
 
         public void LoadOpenPlay()
         {
-            fromKickoff = false;
-            Load(new RefereeGame.Core.Scenario { Incident = RefereeGame.Core.Incident.CleanTackle }, 1);
-            // 앞의 넷은 홍룡, 뒤의 넷은 청해. 공은 이 순서로 돈다.
+            Load(new Scenario { Incident = Incident.CleanTackle }, 1);
+            // 앞의 넷은 홍룡, 뒤의 넷은 청해. 팀 안의 순서는 Role과 같다.
             openPlayers = new[] { attacker, passer, others[0], others[2], defender, support, others[1], others[3] };
         }
 
-        static Vector3 OpenAt(int i, float t)
+        // 킥오프 휘슬 때의 대형에서 시작하며, 찬 선수가 공을 가진다.
+        void StartOpenPlay()
         {
-            return Homes[i] + new Vector3(Mathf.Sin(t * (0.37f + i * 0.05f) + i * 1.9f) * 2.6f, 0,
-                                          Mathf.Sin(t * (0.29f + i * 0.04f) + i * 0.7f) * 3.6f);
-        }
-
-        static Vector3 OpenBall(float t)
-        {
-            int pass = (int)(t / PassTime);
-            float part = t / PassTime - pass;
-            int from = pass % Homes.Length, to = (pass + 1) % Homes.Length;
-            // 앞의 60%는 발밑에 두고, 나머지 시간에 다음 선수에게 보낸다.
-            float flight = Mathf.Clamp01((part - 0.6f) / 0.4f);
-            var at = Vector3.Lerp(OpenAt(from, t) + Vector3.forward * 0.6f, OpenAt(to, (pass + 1) * PassTime) + Vector3.forward * 0.6f, flight);
-            at.y = 0.12f;
-            return at;
+            var start = new float[OpenPlaySim.Count, 2];
+            for (int i = 0; i < OpenPlaySim.Count; i++)
+            {
+                var spot = KickoffSpot(i);
+                start[i, 0] = spot.x;
+                start[i, 1] = spot.z;
+            }
+            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, Kicker);
         }
 
         public void PoseOpenPlay(float t)
         {
-            // 킥오프 직후에는 첫 패스를 보여 주고, 대형에서 일반 진행으로 서서히 풀린다.
-            float spread = fromKickoff ? Mathf.SmoothStep(0, 1, (t - 1f) / 3f) : 1f;
-            var ballAt = Vector3.Lerp(KickoffBall(t), OpenBall(t), spread);
+            if (openPlay == null) StartOpenPlay();
+            var frame = openPlay.At(t);
+            var ballAt = new Vector3(frame.BallX, 0.12f, frame.BallZ);
             ball.localPosition = ballAt;
 
-            int pass = (int)(t / PassTime);
-            float part = t / PassTime - pass;
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
-                var at = OpenAt(i, t);
-                var velocity = (OpenAt(i, t + 0.1f) - at) / 0.1f;
-                if (spread < 1f)
-                {
-                    var from = KickoffSpot(i);
-                    float next = Mathf.SmoothStep(0, 1, (t - 0.9f) / 3f);
-                    velocity = (Vector3.Lerp(from, OpenAt(i, t + 0.1f), next) - Vector3.Lerp(from, at, spread)) / 0.1f;
-                    at = Vector3.Lerp(from, at, spread);
-                }
-                float pace = velocity.magnitude;
+                var state = frame.Players[i];
+                var at = new Vector3(state.X, 0, state.Z);
+                float speed = state.Speed;
                 figure.Reset();
-                if (pace > 0.8f)
+                if (speed > 0.6f)
                 {
-                    figure.Place(at, velocity);
-                    figure.Run(t * 1.6f + i, Mathf.Max(2f, pace * 2f));
+                    figure.Place(at, new Vector3(state.VelocityX, 0, state.VelocityZ));
+                    figure.Run(state.Stride * OpenPlaySim.Effort(speed), speed);
                 }
                 else
                 {
                     figure.Place(at, ballAt - at);
                     figure.Ready(t);
                 }
-                if (spread < 1f)
-                {
-                    if (i == Kicker) figure.Kick(Mathf.Clamp01(t / 0.6f));
-                }
-                else if (i == pass % openPlayers.Length) figure.Kick(Mathf.Clamp01((part - 0.35f) / 0.5f));
+                if (state.Kick > 0) figure.Kick(state.Kick);
             }
 
             // 심판은 옆에서 공의 흐름을 따라 움직인다.
             var follow = Vector3.zero;
             const int samples = 10;
-            for (int i = 0; i < samples; i++) follow += OpenBall(Mathf.Max(0, t - i * 0.35f));
+            for (int i = 0; i < samples; i++)
+            {
+                var past = openPlay.At(Mathf.Max(0, t - i * 0.35f));
+                follow += new Vector3(past.BallX, 0, past.BallZ);
+            }
             follow /= samples;
-            follow = Vector3.Lerp(Vector3.zero, follow, spread);
+            // 킥오프 직후에는 중앙을 보다가 서서히 공을 따라간다.
+            follow = Vector3.Lerp(Vector3.zero, follow, Mathf.SmoothStep(0, 1, t / 3f));
             var eye = new Vector3(-13f, 1.72f, follow.z * 0.5f);
             Head(eye, follow, 8f, t * 1.4f, 1.6f, SettledView);
         }

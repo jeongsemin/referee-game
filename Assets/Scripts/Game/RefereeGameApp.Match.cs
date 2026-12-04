@@ -79,7 +79,8 @@ namespace RefereeGame.Game
 
         void DrawIntro()
         {
-            FlowPanel(match.League.Name + "   " + RedTeam + " (빨강)  대  " + BlueTeam + " (파랑)\n"
+            FlowPanel(match.League.Name + "   " + RedTeam + " (빨강·" + Tactic.Of(Side.Attack).ShortName + ")  대  "
+                + BlueTeam + " (파랑·" + Tactic.Of(Side.Defence).ShortName + ")\n"
                 + "당신이 주심입니다. 판정 장면 " + match.Scenarios.Count + "개, 평점 " + match.League.PassRating + " 이상이면 통과합니다.",
                 "주장 부르기", () =>
                 {

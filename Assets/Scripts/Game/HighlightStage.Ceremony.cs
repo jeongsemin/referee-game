@@ -10,7 +10,6 @@ namespace RefereeGame.Game
         public const float WalkTime = 2.5f;
 
         Transform centreMarks, coin;
-        bool fromKickoff;
         Side kickingSide;
 
         // 공격 방향(+z) 기준 홍룡 진영은 -z, 청해 진영은 +z. 값은 (옆, 중앙선에서의 거리)
@@ -19,6 +18,9 @@ namespace RefereeGame.Game
         static readonly Vector2 EncroachSpot = new Vector2(-1.5f, 4.5f);
 
         int Kicker { get { return kickingSide == Side.Attack ? 0 : 4; } }
+
+        // 빠른 선수일수록 먼저 도착한다 (0.7~1)
+        static float Pace(int i) { return 0.7f * OpenPlaySim.MaxSpeed(3) / OpenPlaySim.MaxSpeed(i); }
 
         void HideCeremony()
         {
@@ -110,12 +112,12 @@ namespace RefereeGame.Game
         /// <summary>득점한 팀은 모여 환호하고, 실점한 팀은 제자리로 걸어간다.</summary>
         public void PoseGoal(float t, Side scorer)
         {
-            float gather = Mathf.Clamp01(t / 1.8f);
             float end = scorer == Side.Attack ? 1f : -1f;   // 득점한 팀이 공격하는 방향
             var meet = new Vector3(-2f, 0, end * 7f);
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
+                float gather = Mathf.Clamp01(t / (2f * Pace(i)));
                 bool scored = (i < 4) == (scorer == Side.Attack);
                 var from = Homes[i];
                 var to = scored ? meet + Quaternion.Euler(0, i % 4 * 90f + 45f, 0) * new Vector3(0, 0, 1.3f)
@@ -141,7 +143,7 @@ namespace RefereeGame.Game
         {
             LoadOpenPlay();
             ShowCentreMarks();
-            fromKickoff = true;
+            openPlay = null;   // 다음 일반 진행은 킥오프 대형에서 새로 시작한다
             ball.localPosition = new Vector3(0, 0.12f, 0);
         }
 
@@ -153,24 +155,15 @@ namespace RefereeGame.Game
             return new Vector3(spot.x, 0, red ? -spot.y : spot.y);
         }
 
-        // 킥오프: 공이 중앙점에서 뒤쪽 동료에게 간다.
-        Vector3 KickoffBall(float t)
-        {
-            var mate = KickoffSpot(Kicker + 1);
-            var at = Vector3.Lerp(Vector3.zero, mate, Mathf.Clamp01((t - 0.3f) / 0.8f));
-            at.y = 0.12f;
-            return at;
-        }
-
         /// <summary>선수들이 자리로 걸어간다. encroach 1이면 상대 선수 하나가 센터서클 안에 서 있다.</summary>
         public void PoseKickoff(float t, float encroach, Side kicking)
         {
             kickingSide = kicking;
-            float walk = Mathf.Clamp01(t / WalkTime);
             int wrong = kicking == Side.Attack ? 4 : 0;
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
+                float walk = Mathf.Clamp01(t / (WalkTime * Pace(i)));
                 var target = KickoffSpot(i);
                 if (i == wrong)
                 {

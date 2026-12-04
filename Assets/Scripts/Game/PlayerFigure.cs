@@ -36,7 +36,6 @@ namespace RefereeGame.Game
 
             PlayerSkin.Attach(Root, body, chest, new[] { leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow },
                               number, shirt, shorts, variation);
-            Digits.Make(chest, number, new Vector3(0, 0.24f, -0.175f), shirt.grayscale > 0.5f ? Color.black : Color.white);
         }
 
         // 보이지 않는 관절. 자세는 이 객체들을 돌려서 만들고 PlayerSkin이 뼈대에 옮긴다.
@@ -75,7 +74,7 @@ namespace RefereeGame.Game
         public void Run(float distance, float speed)
         {
             var s = Style;
-            float effort = Mathf.Clamp(Mathf.Sqrt(speed / RunStyle.SprintSpeed), 0.55f, 1f);
+            float effort = RefereeGame.Core.OpenPlaySim.Effort(speed);
             float step = s.StepLength * variation * effort;
             // 반 주기 = 한 걸음
             float phase = Mathf.PI * distance / step;
@@ -243,7 +242,8 @@ namespace RefereeGame.Game
         // 위, 오른쪽위, 오른쪽아래, 아래, 왼쪽아래, 왼쪽위, 가운데
         static readonly string[] Segments = { "1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111", "1110000", "1111111", "1111011" };
 
-        public static void Make(Transform parent, int number, Vector3 center, Color color)
+        /// <summary>surface는 상의의 꼭짓점(root 좌표). 막대마다 그 자리의 가장 뒤쪽 면에 붙인다.</summary>
+        public static void Make(Transform root, Transform bone, int number, Vector3 center, Color color, List<Vector3> surface)
         {
             string text = number.ToString();
             for (int i = 0; i < text.Length; i++)
@@ -255,10 +255,26 @@ namespace RefereeGame.Game
                 {
                     if (on[s] != '1') continue;
                     bool flat = s == 0 || s == 3 || s == 6;
-                    Shapes.Make(PrimitiveType.Cube, parent, new Vector3(x, center.y, center.z) + at[s],
-                        flat ? new Vector3(0.085f, 0.022f, 0.01f) : new Vector3(0.022f, 0.085f, 0.01f), color);
+                    var spot = new Vector3(x, center.y, 0) + at[s];
+                    spot.z = Back(surface, spot) - 0.004f;
+                    var bar = Shapes.Make(PrimitiveType.Cube, root, spot,
+                        flat ? new Vector3(0.085f, 0.022f, 0.008f) : new Vector3(0.022f, 0.085f, 0.008f), color);
+                    bar.SetParent(bone, true);
                 }
             }
+        }
+
+        static float Back(List<Vector3> surface, Vector3 spot)
+        {
+            // 꼭짓점이 드문 곳은 범위를 넓혀 찾는다.
+            for (float reach = 0.05f; reach < 0.3f; reach *= 1.6f)
+            {
+                float z = float.MaxValue;
+                foreach (var v in surface)
+                    if (Mathf.Abs(v.x - spot.x) < reach && Mathf.Abs(v.y - spot.y) < reach) z = Mathf.Min(z, v.z);
+                if (z < float.MaxValue) return z;
+            }
+            return -0.14f;
         }
     }
 

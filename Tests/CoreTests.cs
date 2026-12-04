@@ -310,6 +310,43 @@ static class CoreTests
         Check(counted && paused, "아웃 판정을 따로 세고 경기를 이어 감");
         Check(outs >= matches * 2 && outs <= matches * 10, "한 경기 아웃 상황 평균 2~10번");
 
+        var kickoff = new float[,] { { 0, -0.5f }, { 1.8f, -2 }, { -5, -7 }, { 7, -8 }, { 0.6f, 10 }, { -5.5f, 9 }, { 6, 9.5f }, { -1, 14 } };
+        var sim = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, kickoff, 0);
+        var top = new float[OpenPlaySim.Count];
+        var possession = new int[2];
+        float homeDefence = 0, awayDefence = 0;
+        int homeSamples = 0, awaySamples = 0, turnovers = 0, lastTeam = 0;
+        bool inside = true, smooth = true;
+        PlayFrame previous = sim.At(0);
+        for (float t = 0.05f; t < 180f; t += 0.05f)
+        {
+            var f = sim.At(t);
+            int team = f.Holder < 4 ? 0 : 1;
+            if (team != lastTeam) turnovers++;
+            lastTeam = team;
+            possession[team]++;
+            for (int i = 0; i < OpenPlaySim.Count; i++)
+            {
+                var p = f.Players[i];
+                top[i] = Math.Max(top[i], p.Speed);
+                inside &= p.X >= OpenPlaySim.MinX && p.X <= OpenPlaySim.MaxX && Math.Abs(p.Z) <= OpenPlaySim.MaxZ;
+                smooth &= Math.Abs(p.X - previous.Players[i].X) < 0.5f && Math.Abs(p.Z - previous.Players[i].Z) < 0.5f;
+            }
+            // 수비할 때 가장 뒤에 선 위치 (자기 진영 쪽이 음수)
+            if (team == 1) { homeDefence += f.Players[2].Z; homeSamples++; }
+            else { awayDefence += -f.Players[6].Z; awaySamples++; }
+            previous = f;
+        }
+        bool speeds = true;
+        for (int i = 0; i < OpenPlaySim.Count; i++) speeds &= top[i] <= OpenPlaySim.MaxSpeed(i) + 0.01f && top[i] > 3f;
+        Check(speeds && top[3] > top[1] + 1f && top[7] > top[5] + 1f, "선수마다 최고 속도가 다름");
+        Check(inside && smooth, "일반 진행이 구역 안에서 끊김 없이 움직임");
+        Check(turnovers > 10 && possession[0] > possession[1] * 1.3f, "점유 전술이 공을 더 오래 가지며 공수가 바뀜");
+        Check(awayDefence / awaySamples < homeDefence / homeSamples - 2f, "블록 전술의 수비 라인이 더 낮음");
+        var again = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, kickoff, 0).At(77.7f);
+        var cached = sim.At(77.7f);
+        Check(again.BallX == cached.BallX && again.Players[5].Z == cached.Players[5].Z, "같은 시각은 항상 같은 장면");
+
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         return failures;
     }

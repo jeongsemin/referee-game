@@ -66,6 +66,30 @@ namespace RefereeGame.Game
             }
 
             Dress(model, variant, number, shirt, shorts);
+            PrintNumber(root, model, bones["Spine2"], number, size, shirt.grayscale > 0.5f ? Color.black : Color.white);
+        }
+
+        // 등번호는 상의 뒷면의 실제 표면에 붙이고 등뼈를 따라 움직이게 한다.
+        static void PrintNumber(Transform root, GameObject model, Transform spine, int number, float size, Color color)
+        {
+            var back = new List<Vector3>();
+            var baked = new Mesh();
+            foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>())
+            {
+                renderer.BakeMesh(baked, true);
+                var vertices = baked.vertices;
+                var toWorld = Matrix4x4.TRS(renderer.transform.position, renderer.transform.rotation, Vector3.one);
+                var materials = renderer.sharedMaterials;
+                for (int i = 0; i < materials.Length && i < baked.subMeshCount; i++)
+                {
+                    var name = materials[i].name;
+                    if (!name.StartsWith("Kit") || name.StartsWith("KitShorts")) continue;
+                    foreach (var index in baked.GetTriangles(i))
+                        back.Add(root.InverseTransformPoint(toWorld.MultiplyPoint3x4(vertices[index])));
+                }
+            }
+            Object.Destroy(baked);
+            Digits.Make(root, spine, number, new Vector3(0, 1.29f * size, 0), color, back);
         }
 
         static void Point(Transform root, Transform bone, Transform child, Vector3 direction)
