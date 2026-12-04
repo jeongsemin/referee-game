@@ -10,7 +10,7 @@ namespace RefereeGame.Game
     /// 덕분에 일시정지, 슬로모션, 다시 보기가 시간 값만 바꾸면 된다.
     /// 사건 지점은 원점, 공격 방향은 +z.
     /// </summary>
-    public sealed class HighlightStage
+    public sealed partial class HighlightStage
     {
         public const float Duration = 3.2f;
         public const float Moment = 1.9f;   // 접촉 또는 패스 순간

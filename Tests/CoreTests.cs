@@ -122,6 +122,20 @@ static class CoreTests
         Check(cancelled, "상의 뒤 득점 취소 가능");
         Check(protests < 200 && whistle > 0 && protests > whistle, "항의는 항상은 아니며 득점 상황에서 더 잦음");
 
+        var kick = new PlaySequence(3);
+        Check(!kick.CanTakeFreeKick, "판정 전에는 프리킥 불가");
+        kick.CallFoul(2f);
+        kick.Advance(PlaySequence.StopTime);
+        kick.ChooseCard(Card.Yellow);
+        if (kick.Step == Step.Protest) kick.Keep();
+        kick.SetUpFreeKick();
+        kick.Whistle();
+        Check(kick.Step == Step.Resumed && !kick.GoalCounts && kick.Card == Card.Yellow, "파울 확정 뒤 프리킥으로 재개");
+        var open = new PlaySequence(3);
+        open.Advance(PlaySequence.EndTime);
+        if (open.Step == Step.Protest) open.Keep();
+        Check(!open.CanTakeFreeKick, "노파울 득점은 프리킥 없음");
+
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         return failures;
     }

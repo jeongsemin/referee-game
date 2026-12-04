@@ -9,12 +9,14 @@ namespace RefereeGame.Core
         Protest,    // 선수의 항의·건의
         Review,     // 부심·대기심과 상의
         Done,
+        FreeKick,   // 프리킥 위치를 잡고 휘슬을 기다린다
+        Resumed,    // 프리킥으로 경기 재개
     }
 
     /// <summary>
     /// 끊김없이 이어지는 장면 하나: 태클 → (파울 / 노파울) → 역습 → 득점.
     /// 파울 선택지는 접촉 순간에만 열리고, 누르지 않으면 노파울이다.
-    /// 판정은 경기가 재개되기 전(Done 전)에만 바꿀 수 있다.
+    /// 파울이면 프리킥으로 경기를 잇는다. 판정은 확정(Done) 전에만 바꿀 수 있다.
     /// </summary>
     public sealed class PlaySequence
     {
@@ -90,6 +92,21 @@ namespace RefereeGame.Core
             CalledFoul = foul;
             Card = foul ? card : Card.None;
             Step = Step.Done;
+        }
+
+        /// <summary>파울로 확정된 장면만 프리킥으로 잇는다.</summary>
+        public bool CanTakeFreeKick { get { return Step == Step.Done && CalledFoul; } }
+
+        public void SetUpFreeKick()
+        {
+            if (!CanTakeFreeKick) throw new InvalidOperationException("프리킥 상황이 아닙니다: " + Step);
+            Step = Step.FreeKick;
+        }
+
+        public void Whistle()
+        {
+            Require(Step.FreeKick);
+            Step = Step.Resumed;
         }
 
         /// <summary>청해 FC의 점수. 파울이 선언되면 득점은 없거나 취소된다.</summary>

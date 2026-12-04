@@ -107,7 +107,7 @@ namespace RefereeGame.Game
         {
             Side? winner = null;
             if (phase == Phase.Protest || phase == Phase.Reaction) winner = verdict.Favoured;
-            else if (phase == Phase.Sequence && !replayingPlay)
+            else if (phase == Phase.Sequence && !replayingPlay && play.Step != Step.FreeKick && play.Step != Step.Resumed)
             {
                 bool scored = playTime >= PlaySequence.GoalTime && play.GoalCounts;
                 if (play.Step == Step.Done) winner = play.CalledFoul ? Side.Attack : Side.Defence;

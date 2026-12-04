@@ -11,6 +11,7 @@ namespace RefereeGame.Game
         bool replayingPlay;
         Card finalCard;
         Call[] playOpinions;
+        float setupProgress, setupSeconds, kickTime;
 
         void StartSequence()
         {
@@ -51,6 +52,16 @@ namespace RefereeGame.Game
                 play.Advance(playTime);
                 ShowPlay(Mathf.Min(playTime, PlaySequence.EndTime));
                 if (play.Step == Step.Protest) StartProtest(SequenceProtestCall);
+            }
+            else if (play.Step == Step.FreeKick)
+            {
+                setupProgress = Mathf.Min(1f, setupProgress + Time.deltaTime / setupSeconds);
+                stage.PoseFreeKickSetup(setupProgress, Time.time);
+            }
+            else if (play.Step == Step.Resumed)
+            {
+                kickTime = Mathf.Min(HighlightStage.KickDuration, kickTime + Time.deltaTime);
+                stage.PoseFreeKick(kickTime);
             }
             else if (play.Step == Step.Protest)
             {
@@ -152,6 +163,32 @@ namespace RefereeGame.Game
                     });
                     break;
 
+                case Step.FreeKick:
+                    if (setupProgress < 1f) return;
+                    Panel(new Rect(390, 560, 500, 130), () =>
+                    {
+                        GUILayout.Label("홍룡 FC 프리킥. 청해 선수들이 9.15m 밖으로 물러났습니다.", label);
+                        if (Button("휘슬"))
+                        {
+                            play.Whistle();
+                            kickTime = 0;
+                            hands.Show(Gesture.PointFoul);
+                        }
+                    });
+                    break;
+
+                case Step.Resumed:
+                    if (kickTime < HighlightStage.KickDuration) return;
+                    Panel(new Rect(390, 560, 500, 130), () =>
+                    {
+                        GUILayout.Label("프리킥으로 경기가 재개되었습니다.", label);
+                        GUILayout.BeginHorizontal();
+                        if (Button("다시 하기")) StartSequence();
+                        if (Button("메뉴로")) phase = Phase.Menu;
+                        GUILayout.EndHorizontal();
+                    });
+                    break;
+
                 default:
                     Panel(new Rect(190, 490, 900, 210), () =>
                     {
@@ -161,12 +198,21 @@ namespace RefereeGame.Game
                         GUILayout.Label(MoodText(play.Mood), title);
                         GUILayout.Label("(시범) 실제 상황: " + (play.WasFoul ? "발에 걸린 파울, 경고감" : "공을 먼저 건드린 정상 태클"), label);
                         GUILayout.BeginHorizontal();
+                        if (play.CanTakeFreeKick && Button("프리킥 재개")) StartFreeKick();
                         if (Button("다시 하기")) StartSequence();
                         if (Button("메뉴로")) phase = Phase.Menu;
                         GUILayout.EndHorizontal();
                     });
                     break;
             }
+        }
+
+        void StartFreeKick()
+        {
+            play.SetUpFreeKick();
+            setupSeconds = stage.BeginFreeKick(play.Card == Card.Red);
+            setupProgress = 0;
+            hands.Show(Gesture.None);
         }
 
         void GiveCard(Card chosen)
