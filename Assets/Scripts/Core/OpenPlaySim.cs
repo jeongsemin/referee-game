@@ -19,22 +19,25 @@ namespace RefereeGame.Core
         public float BallX, BallZ;
         public int Holder;      // 공을 가졌거나 받을 선수
         public bool InFlight;
+        /// <summary>심판의 위치. 공을 따라 뛰며 선수들은 심판을 피한다.</summary>
+        public float RefereeX, RefereeZ, RefereeStride;
     }
 
     /// <summary>
-    /// 판정 장면 사이의 일반 진행. 선수 0~3은 홈(+z 공격), 4~7은 원정이다.
+    /// 판정 장면 사이의 일반 진행. 선수 0~9는 홈(+z 공격), 10~19는 원정이다.
     /// 고정 간격으로 계산해 쌓아 두므로 어느 시각을 어떤 순서로 물어도 같은 결과가 나온다.
     /// </summary>
     public sealed class OpenPlaySim
     {
-        public const int Count = 8;
+        public const int Count = Tactic.Size * 2;
         public const float Step = 0.05f;
-        public const float MinX = -6.5f, MaxX = 11f, MaxZ = 15f;
+        public const float MinX = -18f, MaxX = 21f, MaxZ = 28f;
+        public const float RefereeSpace = 3.5f;
         const float KickLength = 0.5f;
 
-        // Role 순서: 공격수, 미드필더, 수비수, 윙
-        static readonly float[] TopSpeed = { 7.1f, 5.9f, 6.2f, 7.8f };
-        static readonly float[] Acceleration = { 4.6f, 4.0f, 3.2f, 5.2f };
+        // Role 순서: 풀백, 센터백, 미드필더, 윙, 공격수
+        static readonly float[] TopSpeed = { 7.3f, 6.1f, 6.0f, 7.8f, 7.1f };
+        static readonly float[] Acceleration = { 4.4f, 3.2f, 4.0f, 5.2f, 4.6f };
 
         readonly Tactic[] tactics;
         readonly List<PlayFrame> frames = new List<PlayFrame>();
@@ -44,14 +47,21 @@ namespace RefereeGame.Core
         float held, flight, flightTime, fromX, fromZ, sinceTurnover = 100f, sinceKick = 100f;
         int kicker = -1;
 
-        public static float MaxSpeed(int player) { return TopSpeed[player % 4] * (player < 4 ? 1f : 0.96f); }
-        static Side TeamOf(int player) { return player < 4 ? Side.Attack : Side.Defence; }
+        static Side TeamOf(int player) { return player < Tactic.Size ? Side.Attack : Side.Defence; }
+        static Role RoleOf(int player) { return Tactic.Of(TeamOf(player)).Roles[player % Tactic.Size]; }
 
-        /// <summary>start는 선수 8명의 (x, z). holder가 처음 공을 가진다.</summary>
+        public static float MaxSpeed(int player)
+        {
+            // 같은 포지션이라도 선수마다 ±4% 다르다.
+            float own = 1f + (player * 7 % 9 - 4) * 0.01f;
+            return TopSpeed[(int)RoleOf(player)] * own * (player < Tactic.Size ? 1f : 0.97f);
+        }
+
+        /// <summary>start는 선수 20명의 (x, z). holder가 처음 공을 가진다.</summary>
         public OpenPlaySim(Tactic home, Tactic away, float[,] start, int holder)
         {
             tactics = new[] { home, away };
-            var first = new PlayFrame { Holder = holder };
+            var first = new PlayFrame { Holder = holder, RefereeX = -13f };
             for (int i = 0; i < Count; i++)
             {
                 first.Players[i].X = start[i, 0];
@@ -70,7 +80,8 @@ namespace RefereeGame.Core
 
             PlayFrame a = frames[index], b = frames[index + 1];
             float part = steps - index;
-            var result = new PlayFrame { Holder = a.Holder, InFlight = a.InFlight, BallX = Mix(a.BallX, b.BallX, part), BallZ = Mix(a.BallZ, b.BallZ, part) };
+            var result = new PlayFrame { Holder = a.Holder, InFlight = a.InFlight, BallX = Mix(a.BallX, b.BallX, part), BallZ = Mix(a.BallZ, b.BallZ, part),
+                RefereeX = Mix(a.RefereeX, b.RefereeX, part), RefereeZ = Mix(a.RefereeZ, b.RefereeZ, part), RefereeStride = Mix(a.RefereeStride, b.RefereeStride, part) };
             for (int i = 0; i < Count; i++)
             {
                 var p = a.Players[i];
@@ -127,26 +138,44 @@ namespace RefereeGame.Core
             }
 
             for (int i = 0; i < Count; i++) Move(i, now, next);
+            MoveReferee(now, next);
             return next;
         }
 
-        // 전술의 순서대로 돌리다가, 다 돌면 상대의 수비수나 미드필더가 끊는다.
+        // 전술의 순서대로 돌리다가, 다 돌면 가장 가까운 상대가 끊는다.
         int Receiver(int holder)
         {
             var side = TeamOf(holder);
             var passes = tactics[(int)side].Passes;
-            int team = side == Side.Attack ? 0 : 4;
+            int team = side == Side.Attack ? 0 : Tactic.Size;
             if (pass >= passes.Length)
             {
                 pass = 0;
                 sinceTurnover = 0;
-                var other = side == Side.Attack ? 4 : 0;
-                return other + (int)Role.Defender;
+                int other = Tactic.Size - team, nearest = other;
+                var last = frames[frames.Count - 1].Players;
+                for (int j = other; j < other + Tactic.Size; j++)
+                    if (Square(last[j].X - last[holder].X, last[j].Z - last[holder].Z) < Square(last[nearest].X - last[holder].X, last[nearest].Z - last[holder].Z))
+                        nearest = j;
+                return nearest;
             }
-            int receiver = team + (int)passes[pass++];
-            if (receiver == holder) receiver = team + (int)Role.Midfielder;
-            if (receiver == holder) receiver = team + (int)Role.Defender;
+            int receiver = team + passes[pass++];
+            if (receiver == holder) receiver = team + passes[pass % passes.Length];
             return receiver;
+        }
+
+        static float Square(float x, float z) { return x * x + z * z; }
+
+        // 심판은 공의 옆(-x) 12m, 조금 뒤에서 따라 뛴다.
+        static void MoveReferee(PlayFrame now, PlayFrame next)
+        {
+            float x = Clamp(now.BallX - 12f, -24f, 6f), z = now.BallZ * 0.8f;
+            float dx = x - now.RefereeX, dz = z - now.RefereeZ;
+            float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+            float move = Math.Min(distance * 0.8f, 5.5f) * Step;
+            next.RefereeX = now.RefereeX + (distance > 0.01f ? dx / distance * move : 0);
+            next.RefereeZ = now.RefereeZ + (distance > 0.01f ? dz / distance * move : 0);
+            next.RefereeStride = now.RefereeStride + move;
         }
 
         void Move(int i, PlayFrame now, PlayFrame next)
@@ -154,7 +183,8 @@ namespace RefereeGame.Core
             var p = now.Players[i];
             var side = TeamOf(i);
             var tactic = tactics[(int)side];
-            int role = i % 4;
+            int slot = i % Tactic.Size;
+            var role = tactic.Roles[slot];
             float dir = side == Side.Attack ? 1f : -1f;
             float ballForward = now.BallZ * dir;
             bool possession = TeamOf(now.Holder) == side;
@@ -162,11 +192,11 @@ namespace RefereeGame.Core
             float x, forward, effort;
             if (possession)
             {
-                x = tactic.AttackSide[role];
-                forward = ballForward * tactic.AttackFollow + tactic.AttackForward[role];
+                x = tactic.AttackSide[slot];
+                forward = ballForward * tactic.AttackFollow + tactic.AttackForward[slot];
                 effort = 0.5f;
                 // 역습 전술은 공을 뺏은 직후 앞의 두 명이 전력으로 뛴다.
-                if (tactic.RunInBehind && sinceTurnover < 6f && (role == (int)Role.Forward || role == (int)Role.Winger))
+                if (tactic.RunInBehind && sinceTurnover < 6f && (role == Role.Forward || role == Role.Winger))
                 {
                     forward += 4f;
                     effort = 1f;
@@ -174,8 +204,9 @@ namespace RefereeGame.Core
             }
             else
             {
-                x = tactic.DefendSide[role] + now.BallX * tactic.BallShift;
-                forward = Clamp(ballForward * tactic.DefendFollow + tactic.DefendForward[role], tactic.DeepestLine, tactic.HighestLine);
+                // 대형 전체가 함께 오르내려야 줄 간격이 유지된다.
+                x = tactic.DefendSide[slot] + (now.BallX - 1f) * tactic.BallShift;
+                forward = Clamp(ballForward * tactic.DefendFollow, tactic.DeepestLine, tactic.HighestLine) + tactic.DefendForward[slot];
                 effort = 0.55f;
             }
             float z = forward * dir;
@@ -213,7 +244,7 @@ namespace RefereeGame.Core
             float wanted = Math.Min(MaxSpeed(i) * effort, distance * (effort >= 1f ? 2.5f : 0.9f));
             float vx = distance > 0.01f ? dx / distance * wanted : 0, vz = distance > 0.01f ? dz / distance * wanted : 0;
             float ax = vx - p.VelocityX, az = vz - p.VelocityZ;
-            float change = (float)Math.Sqrt(ax * ax + az * az), limit = Acceleration[role] * Step;
+            float change = (float)Math.Sqrt(ax * ax + az * az), limit = Acceleration[(int)role] * Step;
             if (change > limit)
             {
                 ax *= limit / change;
@@ -223,8 +254,13 @@ namespace RefereeGame.Core
             var q = p;
             q.VelocityX = p.VelocityX + ax;
             q.VelocityZ = p.VelocityZ + az;
-            q.X = Clamp(p.X + q.VelocityX * Step, MinX, MaxX);
-            q.Z = Clamp(p.Z + q.VelocityZ * Step, -MaxZ, MaxZ);
+            float newX = p.X + q.VelocityX * Step, newZ = p.Z + q.VelocityZ * Step;
+            // 서로 겹치지 않게 밀어 내고, 심판 앞은 비워 둔다.
+            for (int j = 0; j < Count; j++)
+                if (j != i) Push(ref newX, ref newZ, now.Players[j].X, now.Players[j].Z, 1.1f, 0.03f);
+            Push(ref newX, ref newZ, now.RefereeX, now.RefereeZ, RefereeSpace, 0.15f);
+            q.X = Clamp(newX, MinX, MaxX);
+            q.Z = Clamp(newZ, -MaxZ, MaxZ);
             q.Stride = p.Stride + q.Speed * Step / Effort(q.Speed);
             q.Kick = i == kicker && sinceKick < KickLength * 0.55f ? 0.45f + sinceKick / KickLength
                 : i == now.Holder && !now.InFlight && tactic.HoldTime - held < KickLength * 0.45f ? 0.45f - (tactic.HoldTime - held) / KickLength
@@ -232,14 +268,23 @@ namespace RefereeGame.Core
             next.Players[i] = q;
         }
 
+        static void Push(ref float x, ref float z, float fromX, float fromZ, float space, float step)
+        {
+            float dx = x - fromX, dz = z - fromZ, d = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (d >= space || d < 0.001f) return;
+            float move = Math.Min(step, space - d);
+            x += dx / d * move;
+            z += dz / d * move;
+        }
+
         // 공에 가까운 순서로 정해진 인원만 압박한다.
         bool Presses(int i, PlayFrame now, Tactic tactic, float dir)
         {
             bool counter = sinceTurnover < tactic.CounterPress;
             if (!counter && now.BallZ * dir > tactic.PressFrom) return false;
-            int team = i < 4 ? 0 : 4, closer = 0;
+            int team = i < Tactic.Size ? 0 : Tactic.Size, closer = 0;
             float mine = Distance(now, i);
-            for (int j = team; j < team + 4; j++)
+            for (int j = team; j < team + Tactic.Size; j++)
                 if (j != i && Distance(now, j) < mine) closer++;
             return closer < tactic.Pressers;
         }

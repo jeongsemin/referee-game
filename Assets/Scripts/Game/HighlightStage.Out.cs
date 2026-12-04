@@ -48,6 +48,7 @@ namespace RefereeGame.Game
             var kicker = situation.Kicker == Side.Attack ? attacker : defender;
             var other = situation.Kicker == Side.Attack ? defender : attacker;
             ShowOnly(kicker, other);
+            if (centreMarks != null) centreMarks.gameObject.SetActive(false);
             float screen = t;
             t = OutClock(t);
 

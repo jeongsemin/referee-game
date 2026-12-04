@@ -6,6 +6,18 @@ static class CoreTests
 {
     static int failures;
 
+    // 한 팀이 좌우로 벌린 폭
+    static float Width(PlayFrame f, int from)
+    {
+        float min = float.MaxValue, max = float.MinValue;
+        for (int i = from; i < from + 10; i++)
+        {
+            min = Math.Min(min, f.Players[i].X);
+            max = Math.Max(max, f.Players[i].X);
+        }
+        return max - min;
+    }
+
     static void Check(bool ok, string name)
     {
         if (!ok) failures++;
@@ -310,18 +322,24 @@ static class CoreTests
         Check(counted && paused, "아웃 판정을 따로 세고 경기를 이어 감");
         Check(outs >= matches * 2 && outs <= matches * 10, "한 경기 아웃 상황 평균 2~10번");
 
-        var kickoff = new float[,] { { 0, -0.5f }, { 1.8f, -2 }, { -5, -7 }, { 7, -8 }, { 0.6f, 10 }, { -5.5f, 9 }, { 6, 9.5f }, { -1, 14 } };
-        var sim = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, kickoff, 0);
+        var kickoff = new float[OpenPlaySim.Count, 2];
+        for (int i = 0; i < OpenPlaySim.Count; i++)
+        {
+            kickoff[i, 0] = i % 10 * 2.5f - 11f;
+            kickoff[i, 1] = (i < 10 ? -1f : 1f) * (3f + i % 3 * 4f);
+        }
+        kickoff[8, 0] = 0; kickoff[8, 1] = -0.5f;
+        var sim = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, kickoff, 8);
         var top = new float[OpenPlaySim.Count];
         var possession = new int[2];
-        float homeDefence = 0, awayDefence = 0;
+        float homeDefence = 0, awayDefence = 0, homeWidth = 0, awayWidth = 0, homeAttackWidth = 0;
         int homeSamples = 0, awaySamples = 0, turnovers = 0, lastTeam = 0;
         bool inside = true, smooth = true;
         PlayFrame previous = sim.At(0);
         for (float t = 0.05f; t < 180f; t += 0.05f)
         {
             var f = sim.At(t);
-            int team = f.Holder < 4 ? 0 : 1;
+            int team = f.Holder < 10 ? 0 : 1;
             if (team != lastTeam) turnovers++;
             lastTeam = team;
             possession[team]++;
@@ -333,17 +351,18 @@ static class CoreTests
                 smooth &= Math.Abs(p.X - previous.Players[i].X) < 0.5f && Math.Abs(p.Z - previous.Players[i].Z) < 0.5f;
             }
             // 수비할 때 가장 뒤에 선 위치 (자기 진영 쪽이 음수)
-            if (team == 1) { homeDefence += f.Players[2].Z; homeSamples++; }
-            else { awayDefence += -f.Players[6].Z; awaySamples++; }
+            if (team == 1) { homeDefence += f.Players[1].Z; homeSamples++; homeWidth += Width(f, 0); }
+            else { awayDefence += -f.Players[11].Z; awaySamples++; awayWidth += Width(f, 10); homeAttackWidth += Width(f, 0); }
             previous = f;
         }
         bool speeds = true;
         for (int i = 0; i < OpenPlaySim.Count; i++) speeds &= top[i] <= OpenPlaySim.MaxSpeed(i) + 0.01f && top[i] > 3f;
-        Check(speeds && top[3] > top[1] + 1f && top[7] > top[5] + 1f, "선수마다 최고 속도가 다름");
+        Check(speeds && top[9] > top[6] + 1f && top[14] > top[15] + 1f, "선수마다 최고 속도가 다름");
         Check(inside && smooth, "일반 진행이 구역 안에서 끊김 없이 움직임");
         Check(turnovers > 10 && possession[0] > possession[1] * 1.3f, "점유 전술이 공을 더 오래 가지며 공수가 바뀜");
         Check(awayDefence / awaySamples < homeDefence / homeSamples - 2f, "블록 전술의 수비 라인이 더 낮음");
-        var again = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, kickoff, 0).At(77.7f);
+        Check(awayWidth / awaySamples < homeAttackWidth / awaySamples - 5f, "블록 수비의 폭이 점유 공격의 폭보다 좁음");
+        var again = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, kickoff, 8).At(77.7f);
         var cached = sim.At(77.7f);
         Check(again.BallX == cached.BallX && again.Players[5].Z == cached.Players[5].Z, "같은 시각은 항상 같은 장면");
 

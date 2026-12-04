@@ -24,6 +24,8 @@ namespace RefereeGame.Game
         readonly Transform counterGoal;
         Scenario scenario;
         public readonly Stadium Stadium;
+        // 일반 진행과 경기 전후에만 나오는 나머지 선수 (팀당 6명)
+        readonly PlayerFigure[] redExtras = new PlayerFigure[6], blueExtras = new PlayerFigure[6];
 
         public HighlightStage(Camera camera)
         {
@@ -41,6 +43,15 @@ namespace RefereeGame.Game
             int[] numbers = { 7, 2, 11, 6 };
             for (int i = 0; i < 4; i++)
                 others.Add(new PlayerFigure(root, i % 2 == 0 ? red : blue, i % 2 == 0 ? Color.white : Color.black, numbers[i]));
+
+            int[] redNumbers = { 2, 4, 5, 3, 6, 8 }, blueNumbers = { 2, 3, 11, 8, 7, 10 };
+            for (int i = 0; i < 6; i++)
+            {
+                redExtras[i] = new PlayerFigure(root, red, Color.white, redNumbers[i]);
+                blueExtras[i] = new PlayerFigure(root, blue, Color.black, blueNumbers[i]);
+                redExtras[i].Root.gameObject.SetActive(false);
+                blueExtras[i].Root.gameObject.SetActive(false);
+            }
 
             // 연속 장면에서 쓰는 반대편 골대와 골키퍼
             counterGoal = new GameObject("CounterGoal").transform;
@@ -110,6 +121,10 @@ namespace RefereeGame.Game
             var all = new List<PlayerFigure>(others) { attacker, defender, passer, support };
             foreach (var figure in all)
                 figure.Root.gameObject.SetActive(shown.Length == 0 || System.Array.IndexOf(shown, figure) >= 0);
+            // 나머지 선수는 지정했을 때만 보인다.
+            foreach (var extras in new[] { redExtras, blueExtras })
+                foreach (var figure in extras)
+                    figure.Root.gameObject.SetActive(System.Array.IndexOf(shown, figure) >= 0);
         }
 
         public void Load(Scenario next, int seed)
@@ -437,7 +452,7 @@ namespace RefereeGame.Game
             float dive = Part(t, 6.55f, 7.1f);
             keeper.Place(new Vector3(set + side * 0.8f * dive, 0, -25f), Vector3.forward);
             if (dive > 0) keeper.Dive(dive, side);
-            else keeper.Ready(t);
+            else keeper.Set(t);
         }
 
         // 심판의 동선 (시각, x, z). 접촉은 가까이서 보고, 역습은 10m 안팎을 두고 대각선으로 따라간다.

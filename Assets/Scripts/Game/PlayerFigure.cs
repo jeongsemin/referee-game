@@ -3,6 +3,9 @@ using UnityEngine;
 
 namespace RefereeGame.Game
 {
+    /// <summary>서 있는 자세의 종류. 앞의 셋은 쉬는 자세, 나머지는 몸 풀기다.</summary>
+    public enum Stance { Relaxed, HandsBack, HandsOnHips, QuadStretch, ArmStretch, SideBend, Twist, Hop }
+
     /// <summary>선수 한 명. 자세는 코드로 관절을 돌려 잡고, 겉모습은 PlayerSkin이 맡는다.</summary>
     public sealed class PlayerFigure
     {
@@ -212,8 +215,117 @@ namespace RefereeGame.Game
             Mix(rightArm, Mathf.Lerp(-20f, 45f, through), 0, 35f, blend);
         }
 
-        /// <summary>서 있을 때의 준비 자세. 무릎을 살짝 굽히고 체중을 옮긴다.</summary>
+        /// <summary>
+        /// 편하게 서 있는 자세. 몸을 곧게 세우고 팔을 늘어뜨린 채, 숨을 쉬며 가끔 체중을 옮긴다.
+        /// 팔의 기준 자세가 이미 약간 벌어져 있어 몸 쪽으로 조금 모은다.
+        /// </summary>
         public void Ready(float time)
+        {
+            float own = variation * 97f;   // 선수마다 박자와 자세가 다르게
+            float breath = Mathf.Sin(time * 1.7f + own);
+            float shift = Mathf.Sin(time * 0.45f + own);   // -1 왼발, 1 오른발에 체중
+            float left = Mathf.Max(0, shift), right = Mathf.Max(0, -shift);   // 힘을 뺀 쪽 무릎
+            float open = 1.5f + Mathf.Repeat(own, 2f);
+
+            body.localPosition = new Vector3(0.018f * shift, -0.004f - 0.006f * Mathf.Abs(shift), 0);
+            body.localRotation = Quaternion.Euler(0, 0, -1.2f * shift);
+            chest.localRotation = Quaternion.Euler(2f + 0.8f * breath, 2.5f * Mathf.Sin(time * 0.3f + own), 1.2f * shift);
+            leftLeg.localRotation = Quaternion.Euler(-2f - 4f * left, 0, -open);
+            rightLeg.localRotation = Quaternion.Euler(-2f - 4f * right, 0, open);
+            leftKnee.localRotation = Quaternion.Euler(3f + 9f * left, 0, 0);
+            rightKnee.localRotation = Quaternion.Euler(3f + 9f * right, 0, 0);
+            leftArm.localRotation = Quaternion.Euler(2f + 0.8f * breath, 0, 3f - 0.5f * breath);
+            rightArm.localRotation = Quaternion.Euler(2f + 0.8f * breath, 0, -3f + 0.5f * breath);
+            leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(-12f, 0, 0);
+        }
+
+        /// <summary>
+        /// 편한 자세 위에 stance를 weight(0~1)만큼 겹친다. weight를 서서히 바꾸면 자세가 자연스럽게 이어진다.
+        /// </summary>
+        public void Idle(float time, Stance stance, float weight)
+        {
+            Ready(time);
+            if (weight <= 0f) return;
+            float own = variation * 97f;
+            switch (stance)
+            {
+                case Stance.HandsBack:
+                    Mix(leftArm, 18f, 0, -3f, weight);
+                    Mix(rightArm, 18f, 0, 3f, weight);
+                    Mix(leftElbow, 0, 0, 55f, weight);
+                    Mix(rightElbow, 0, 0, -55f, weight);
+                    break;
+                case Stance.HandsOnHips:
+                    Mix(leftArm, 12f, 0, -38f, weight);
+                    Mix(rightArm, 12f, 0, 38f, weight);
+                    Mix(leftElbow, -8f, 0, 103f, weight);
+                    Mix(rightElbow, -8f, 0, -103f, weight);
+                    break;
+                case Stance.QuadStretch:   // 왼발로 서서 오른발을 뒤로 당겨 잡는다.
+                    Mix(rightLeg, 8f, 0, 0, weight);
+                    Mix(rightKnee, 132f, 0, 0, weight);
+                    Mix(leftKnee, 6f, 0, 0, weight);
+                    Mix(rightArm, 30f, 0, 4f, weight);
+                    Mix(rightElbow, 8f, 0, 0, weight);
+                    Mix(leftArm, -15f, 0, -48f + 6f * Mathf.Sin(time * 2.3f + own), weight);
+                    Mix(chest, 8f, 0, 0, weight);
+                    break;
+                case Stance.ArmStretch:    // 오른팔을 가슴 앞으로 가로질러 왼팔로 당긴다.
+                    Mix(rightArm, -82f, -62f, 0, weight);
+                    Mix(rightElbow, -6f, 0, 0, weight);
+                    Mix(leftArm, -42f, 22f, 0, weight);
+                    Mix(leftElbow, -105f, 0, 0, weight);
+                    Mix(chest, 3f, -10f, 0, weight);
+                    break;
+                case Stance.SideBend:      // 두 팔을 머리 위로 올리고 좌우로 숙인다.
+                    float side = Mathf.Sin(time * 1.9f + own);
+                    Mix(leftArm, -6f, 0, -168f, weight);
+                    Mix(rightArm, -6f, 0, 168f, weight);
+                    Mix(leftElbow, 0, 0, 12f, weight);
+                    Mix(rightElbow, 0, 0, -12f, weight);
+                    Mix(chest, 0, 0, 24f * side, weight);
+                    break;
+                case Stance.Twist:         // 팔꿈치를 들고 상체를 좌우로 돌린다.
+                    float turn = Mathf.Sin(time * 3f + own);
+                    Mix(leftArm, -20f, 0, -75f, weight);
+                    Mix(rightArm, -20f, 0, 75f, weight);
+                    Mix(leftElbow, -110f, 0, 0, weight);
+                    Mix(rightElbow, -110f, 0, 0, weight);
+                    Mix(chest, 4f, 42f * turn, 0, weight);
+                    break;
+                case Stance.Hop:           // 제자리에서 가볍게 뛴다.
+                    float beat = Mathf.Sin(time * 8f + own);
+                    float up = Mathf.Abs(beat);
+                    body.localPosition = new Vector3(0, 0.09f * up * weight, 0);
+                    Mix(leftLeg, -14f - 22f * Mathf.Max(0, beat), 0, 0, weight);
+                    Mix(rightLeg, -14f - 22f * Mathf.Max(0, -beat), 0, 0, weight);
+                    Mix(leftKnee, 22f + 45f * Mathf.Max(0, beat), 0, 0, weight);
+                    Mix(rightKnee, 22f + 45f * Mathf.Max(0, -beat), 0, 0, weight);
+                    Mix(leftArm, -10f - 14f * beat, 0, -8f, weight);
+                    Mix(rightArm, -10f + 14f * beat, 0, 8f, weight);
+                    Mix(leftElbow, -70f, 0, 0, weight);
+                    Mix(rightElbow, -70f, 0, 0, weight);
+                    break;
+            }
+        }
+
+        static readonly Stance[] WarmUps = { Stance.QuadStretch, Stance.HandsOnHips, Stance.ArmStretch, Stance.Hop, Stance.HandsBack, Stance.SideBend, Stance.Relaxed, Stance.Twist };
+        const float WarmUpLength = 4.5f, WarmUpFade = 0.7f;
+
+        /// <summary>기다리는 동안 몸 풀기를 차례로 바꾼다. slot이 다르면 동작과 박자가 다르다.</summary>
+        public void WarmUp(float time, int slot)
+        {
+            float local = time + slot * 1.37f % WarmUpLength;
+            int turn = (int)(local / WarmUpLength);
+            float part = local - turn * WarmUpLength;
+            float weight = Mathf.SmoothStep(0, 1, Mathf.Min(part, WarmUpLength - part) / WarmUpFade);
+            // 막 자리에 선 순간에는 편한 자세에서 시작한다.
+            weight *= Mathf.Clamp01(time / WarmUpFade);
+            Idle(time, WarmUps[(slot * 3 + turn) % WarmUps.Length], weight);
+        }
+
+        /// <summary>골키퍼의 준비 자세. 무릎을 굽히고 두 팔을 벌려 슛에 대비한다.</summary>
+        public void Set(float time)
         {
             float t = time * 3.4f + variation * 40f;   // 선수마다 박자가 다르게
             float sway = Mathf.Sin(t * 0.5f);

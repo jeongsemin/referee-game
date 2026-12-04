@@ -7,20 +7,39 @@ namespace RefereeGame.Game
     public sealed partial class HighlightStage
     {
         public const float TossTime = 1.6f;
+        static readonly Vector3 IntroEye = new Vector3(-8.5f, 1.72f, 0);
         public const float WalkTime = 2.5f;
 
         Transform centreMarks, coin;
         Side kickingSide;
 
-        // 공격 방향(+z) 기준 홍룡 진영은 -z, 청해 진영은 +z. 값은 (옆, 중앙선에서의 거리)
-        static readonly Vector2[] KickingSpots = { new Vector2(0f, 0.45f), new Vector2(1.8f, 2.2f), new Vector2(-5f, 7f), new Vector2(7f, 8f) };
-        static readonly Vector2[] WaitingSpots = { new Vector2(0.6f, 10f), new Vector2(-5.5f, 9f), new Vector2(6f, 9.5f), new Vector2(-1f, 14f) };
+        // 공격 방향(+z) 기준 홍룡 진영은 -z, 청해 진영은 +z. 값은 (옆, 중앙선에서의 거리)이며 순서는 Tactic의 자리와 같다.
+        static readonly Vector2[] HomeKicking =
+        {
+            new Vector2(-12f, 8f), new Vector2(-4f, 13f), new Vector2(5f, 13f), new Vector2(11f, 8f), new Vector2(0.5f, 9f),
+            new Vector2(1.8f, 2.2f), new Vector2(7f, 5f), new Vector2(-13f, 0.8f), new Vector2(0f, 0.45f), new Vector2(12.5f, 0.8f),
+        };
+        static readonly Vector2[] HomeWaiting =
+        {
+            new Vector2(-12f, 14f), new Vector2(-4f, 17f), new Vector2(5f, 17f), new Vector2(11f, 14f), new Vector2(0.5f, 13f),
+            new Vector2(-5.5f, 10f), new Vector2(7f, 9.5f), new Vector2(-12f, 4f), new Vector2(0.6f, 10.5f), new Vector2(12f, 4f),
+        };
+        static readonly Vector2[] AwayKicking =
+        {
+            new Vector2(-12f, 8f), new Vector2(-4f, 12f), new Vector2(5f, 12f), new Vector2(11f, 8f), new Vector2(-12.5f, 0.8f),
+            new Vector2(1.8f, 2.2f), new Vector2(7f, 5f), new Vector2(12.5f, 0.8f), new Vector2(0f, 0.45f), new Vector2(-5f, 3f),
+        };
+        static readonly Vector2[] AwayWaiting =
+        {
+            new Vector2(-11f, 15f), new Vector2(-4f, 17f), new Vector2(5f, 17f), new Vector2(11f, 15f), new Vector2(-11f, 7f),
+            new Vector2(-4f, 10.5f), new Vector2(6f, 9.5f), new Vector2(11f, 6f), new Vector2(0.6f, 10f), new Vector2(-9.5f, 3.5f),
+        };
         static readonly Vector2 EncroachSpot = new Vector2(-1.5f, 4.5f);
 
-        int Kicker { get { return kickingSide == Side.Attack ? 0 : 4; } }
+        int Kicker { get { return (kickingSide == Side.Attack ? 0 : Size) + 8; } }
 
         // 빠른 선수일수록 먼저 도착한다 (0.7~1)
-        static float Pace(int i) { return 0.7f * OpenPlaySim.MaxSpeed(3) / OpenPlaySim.MaxSpeed(i); }
+        static float Pace(int i) { return Mathf.Min(1f, 5.4f / OpenPlaySim.MaxSpeed(i)); }
 
         void HideCeremony()
         {
@@ -62,18 +81,21 @@ namespace RefereeGame.Game
         {
             for (int i = 0; i < openPlayers.Length; i++)
             {
-                float z = i < 4 ? -1.2f - i * 1.4f : 1.2f + (i - 4) * 1.4f;
+                float z = i < Size ? -0.9f - i * 0.95f : 0.9f + (i - Size) * 0.95f;
                 openPlayers[i].Reset();
-                openPlayers[i].Place(new Vector3(1.5f, 0, z), Vector3.left);
-                openPlayers[i].Ready(t * 0.3f + i);
+                var spot = new Vector3(1.5f, 0, z);
+                // 나란히 앞만 보면 줄 끝의 선수가 비스듬히 보이므로 모두 심판 쪽으로 선다.
+                openPlayers[i].Place(spot, IntroEye - spot);
+                // 줄을 설 때는 대부분 뒷짐을 지고, 몇 명은 편하게 선다.
+                openPlayers[i].Idle(t, i % 4 == 2 ? Stance.Relaxed : Stance.HandsBack, 1f);
             }
-            Head(new Vector3(-8.5f, 1.72f, 0), new Vector3(1.5f, 0, 0), 5f, 0, 0, SettledView);
+            Head(IntroEye, new Vector3(1.5f, 0, 0), 5f, 0, 0, SettledView);
         }
 
         /// <summary>두 주장만 남아 동전을 본다. tossed는 던진 뒤 지난 시간이고 던지기 전은 음수다.</summary>
         public void PoseCoinToss(float t, float tossed, bool heads)
         {
-            var captains = new[] { openPlayers[0], openPlayers[4] };
+            var captains = new[] { openPlayers[0], openPlayers[Size] };
             ShowOnly(captains);
             ball.gameObject.SetActive(false);   // 동전이 잘 보이게 공은 치운다
             for (int i = 0; i < captains.Length; i++)
@@ -81,7 +103,7 @@ namespace RefereeGame.Game
                 var at = new Vector3(-0.2f, 0, i == 0 ? -0.8f : 0.8f);
                 captains[i].Reset();
                 captains[i].Place(at, new Vector3(-2.4f, 0, 0) - at);
-                captains[i].Ready(t * 0.3f + i);
+                captains[i].Idle(t, Stance.HandsBack, 1f);
             }
 
             if (coin == null)
@@ -118,9 +140,9 @@ namespace RefereeGame.Game
             {
                 var figure = openPlayers[i];
                 float gather = Mathf.Clamp01(t / (2f * Pace(i)));
-                bool scored = (i < 4) == (scorer == Side.Attack);
-                var from = Homes[i];
-                var to = scored ? meet + Quaternion.Euler(0, i % 4 * 90f + 45f, 0) * new Vector3(0, 0, 1.3f)
+                bool scored = (i < Size) == (scorer == Side.Attack);
+                var from = Home(i);
+                var to = scored ? meet + Quaternion.Euler(0, i % Size * 36f + 18f, 0) * new Vector3(0, 0, 2.4f)
                     : Vector3.Lerp(from, new Vector3(from.x, 0, end * 11f), 0.5f);
                 var at = Vector3.Lerp(from, to, gather);
                 figure.Reset();
@@ -133,7 +155,7 @@ namespace RefereeGame.Game
                 {
                     figure.Place(at, scored ? meet - at : -at);
                     if (scored) figure.Celebrate(t + i * 0.2f);
-                    else figure.Ready(t * 0.3f + i);
+                    else figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((t - 2f * Pace(i)) / 0.6f));
                 }
             }
             Head(new Vector3(-12f, 1.72f, end * 3f), meet, 7f, 0, 0, SettledView);
@@ -149,9 +171,9 @@ namespace RefereeGame.Game
 
         Vector3 KickoffSpot(int i)
         {
-            bool red = i < 4;
+            bool red = i < Size;
             bool kicking = red == (kickingSide == Side.Attack);
-            var spot = (kicking ? KickingSpots : WaitingSpots)[i % 4];
+            var spot = (red ? (kicking ? HomeKicking : HomeWaiting) : (kicking ? AwayKicking : AwayWaiting))[i % Size];
             return new Vector3(spot.x, 0, red ? -spot.y : spot.y);
         }
 
@@ -159,7 +181,7 @@ namespace RefereeGame.Game
         public void PoseKickoff(float t, float encroach, Side kicking)
         {
             kickingSide = kicking;
-            int wrong = kicking == Side.Attack ? 4 : 0;
+            int wrong = (kicking == Side.Attack ? Size : 0) + 8;
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
@@ -167,10 +189,10 @@ namespace RefereeGame.Game
                 var target = KickoffSpot(i);
                 if (i == wrong)
                 {
-                    float sign = i < 4 ? -1f : 1f;
+                    float sign = i < Size ? -1f : 1f;
                     target = Vector3.Lerp(target, new Vector3(EncroachSpot.x, 0, sign * EncroachSpot.y), encroach);
                 }
-                var start = target + new Vector3(2.5f, 0, i < 4 ? -2f : 2f);
+                var start = target + new Vector3(2.5f, 0, i < Size ? -2f : 2f);
                 var at = Vector3.Lerp(start, target, walk);
                 figure.Reset();
                 bool leaving = i == wrong && encroach > 0f && encroach < 1f;
@@ -183,11 +205,13 @@ namespace RefereeGame.Game
                 else
                 {
                     figure.Place(at, -at);
-                    figure.Ready(t * 0.4f + i);
+                    // 공 앞의 두 명은 휘슬을 기다리고, 나머지는 몸을 푼다.
+                    if (i == Kicker) figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((t - WalkTime) / 0.7f));
+                    else figure.WarmUp(t - WalkTime * Pace(i), i);
                 }
             }
             // 중앙선 옆에서 양 진영을 함께 본다.
-            Head(new Vector3(-13f, 1.9f, 0), Vector3.zero, 8f, 0, 0, SettledView);
+            Head(new Vector3(-15.5f, 2.2f, 0), Vector3.zero, 8f, 0, 0, SettledView);
         }
     }
 }

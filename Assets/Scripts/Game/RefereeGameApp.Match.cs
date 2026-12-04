@@ -236,6 +236,7 @@ namespace RefereeGame.Game
                     break;
 
                 case Stage.OpenPlay:
+                    DrawMap();
                     Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(flow.Event ?? "경기 진행 중", label));
                     // 스트리머 모드에서만 일반 진행을 건너뛸 수 있다.
                     if (match.StreamerMode)
@@ -266,6 +267,41 @@ namespace RefereeGame.Game
                     FlowPanel("경기 종료  " + RedTeam + " " + flow.Home + " : " + flow.Away + " " + BlueTeam, "심판 평가 보고서 보기", FinishMatch);
                     break;
             }
+        }
+
+        // 전술이 한눈에 보이는 위에서 본 그림. 심판 시점과 같게 화면 위쪽이 +x, 왼쪽이 +z다.
+        void DrawMap()
+        {
+            var frame = stage.OpenFrame;
+            if (frame == null) return;
+            var area = new Rect(1010, 120, 260, 176);
+            var keep = GUI.color;
+            Dot(area, new Color(0.04f, 0.18f, 0.08f, 0.85f));
+            var field = new Rect(area.x + 6, area.y + 26, area.width - 12, area.height - 32);
+            Dot(new Rect(field.center.x, field.y, 1, field.height), new Color(1, 1, 1, 0.4f));
+            for (int i = 0; i < OpenPlaySim.Count; i++)
+            {
+                var p = frame.Players[i];
+                var at = OnMap(field, p.X, p.Z);
+                Dot(new Rect(at.x - 3, at.y - 3, 7, 7), i < Tactic.Size ? new Color(1f, 0.25f, 0.2f) : new Color(0.35f, 0.6f, 1f));
+            }
+            var ballAt = OnMap(field, frame.BallX, frame.BallZ);
+            Dot(new Rect(ballAt.x - 2, ballAt.y - 2, 5, 5), Color.white);
+            GUI.color = keep;
+            var holding = frame.Holder < Tactic.Size ? Side.Attack : Side.Defence;
+            GUI.Label(new Rect(area.x + 8, area.y + 2, area.width - 10, 26), TeamName(holding) + " 공 · " + Tactic.Of(holding).ShortName, label);
+        }
+
+        static Vector2 OnMap(Rect field, float x, float z)
+        {
+            return new Vector2(Mathf.Lerp(field.xMax, field.x, Mathf.InverseLerp(-OpenPlaySim.MaxZ, OpenPlaySim.MaxZ, z)),
+                               Mathf.Lerp(field.yMax, field.y, Mathf.InverseLerp(OpenPlaySim.MinX, OpenPlaySim.MaxX, x)));
+        }
+
+        static void Dot(Rect rect, Color color)
+        {
+            GUI.color = color;
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
         }
 
         void FlowPanel(string text, string action, System.Action act)
