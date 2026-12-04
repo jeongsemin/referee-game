@@ -69,6 +69,7 @@ namespace RefereeGame.Game
 
         void Update()
         {
+            ReactCrowd();
             stage.Stadium.Animate(Time.time);
             // 팔 흔들림은 장면이 흐를 때만 보인다.
             bool moving = (phase == Phase.Watching && !paused) || (phase == Phase.Sequence && (replayingPlay || play.Step == Step.Live));
@@ -99,6 +100,24 @@ namespace RefereeGame.Game
                 protestProgress = Mathf.Min(1f, protestProgress + Time.deltaTime / protestSeconds);
                 stage.PoseProtest(protestProgress, Time.time);
             }
+        }
+
+        // 판정이나 득점으로 이득을 본 응원석은 일어서고, 손해를 본 응원석은 가라앉는다.
+        void ReactCrowd()
+        {
+            Side? winner = null;
+            if (phase == Phase.Protest || phase == Phase.Reaction) winner = verdict.Favoured;
+            else if (phase == Phase.Sequence && !replayingPlay)
+            {
+                bool scored = playTime >= PlaySequence.GoalTime && play.GoalCounts;
+                if (play.Step == Step.Done) winner = play.CalledFoul ? Side.Attack : Side.Defence;
+                else if (scored) winner = Side.Defence;
+                else if (play.CalledFoul && play.Step != Step.Review) winner = Side.Attack;
+            }
+            // 공격은 홍룡, 수비는 청해다.
+            if (winner == null) stage.Stadium.React(0, 0);
+            else if (winner == Side.Attack) stage.Stadium.React(1, -1);
+            else stage.Stadium.React(-1, 1);
         }
 
         void StartMatch(int league)

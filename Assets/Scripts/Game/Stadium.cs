@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RefereeGame.Game
 {
-    /// <summary>야간 경기장. 관중석과 광고판 그림은 코드로 생성한다(실제 구단·상표 없음).</summary>
+    /// <summary>야간 경기장. 관중석과 광고판은 코드로 생성한다(실제 구단·상표 없음).</summary>
     public sealed class Stadium
     {
         readonly List<Material> boards = new List<Material>();
@@ -11,43 +11,60 @@ namespace RefereeGame.Game
         public Stadium(Transform parent)
         {
             var random = new System.Random(11);
-            var crowd = CrowdTexture(random);
             var concrete = new Color(0.16f, 0.17f, 0.2f);
 
-            // 네 면의 관중석: 앞쪽 광고판, 비스듬한 관중, 지붕
+            // 네 면의 관중석: 앞쪽 광고판, 2층 계단식 관중석, 지붕. 0은 +z, 1은 +x, 2는 -z, 3은 -x
             for (int side = 0; side < 4; side++)
             {
                 var stand = new GameObject("Stand " + side).transform;
                 stand.SetParent(parent, false);
                 stand.localRotation = Quaternion.Euler(0, side * 90f, 0);
-                float distance = side % 2 == 0 ? 42f : 34f;
-                float width = side % 2 == 0 ? 78f : 94f;
+                bool end = side % 2 == 0;
+                float distance = end ? 42f : 34f;
+                float width = end ? 68f : 84f;      // 모서리에서 옆면과 겹치지 않는 폭
 
-                var seats = Panel(stand, new Vector3(0, 6.2f, distance + 5f), new Vector2(width, 13.5f), crowd, new Vector2(width / 22f, 1f));
-                seats.localRotation = Quaternion.Euler(32f, 0, 0);
-                Shapes.Make(PrimitiveType.Cube, stand, new Vector3(0, 13.2f, distance + 8f), new Vector3(width, 0.5f, 9f), concrete);
+                // 홍룡 응원석은 경기장의 -z 쪽 절반, 청해는 +z 쪽 절반이다.
+                var turn = stand.localRotation;
+                CrowdStand.Build(stand, distance, width, x => (turn * new Vector3(x, 0, distance)).z < 0 ? 0 : 1, 100 + side);
 
-                var board = Panel(stand, new Vector3(0, 0.55f, distance - 1f), new Vector2(width - 6f, 1.1f), BoardTexture(random), new Vector2(width / 24f, 1f));
+                Shapes.Make(PrimitiveType.Cube, stand, new Vector3(0, CrowdStand.Top + 4f, distance + CrowdStand.Depth - 4f), new Vector3(width, 0.5f, 9f), concrete);
+
+                var board = Panel(stand, new Vector3(0, 0.55f, distance - 1f), new Vector2(width - 2f, 1.1f), BoardTexture(random), new Vector2(width / 24f, 1f));
                 boards.Add(board.GetComponent<Renderer>().material);
             }
 
             for (int x = -1; x <= 1; x += 2)
                 for (int z = -1; z <= 1; z += 2)
-                    FloodLight(parent, new Vector3(x * 36f, 0, z * 40f));
+                    FloodLight(parent, new Vector3(x * 45f, 0, z * 53f));
+        }
+
+        float redTarget, blueTarget, red, blue, lastTime;
+
+        /// <summary>응원석 반응. 1 환호, -1 좌절, 0 평소.</summary>
+        public void React(float redFans, float blueFans)
+        {
+            redTarget = redFans;
+            blueTarget = blueFans;
         }
 
         public void Animate(float time)
         {
+            float step = Mathf.Clamp(time - lastTime, 0f, 0.1f) * 2.5f;
+            lastTime = time;
+            red = Mathf.MoveTowards(red, redTarget, step);
+            blue = Mathf.MoveTowards(blue, blueTarget, step);
+            Shader.SetGlobalFloat("_CheerRed", red);
+            Shader.SetGlobalFloat("_CheerBlue", blue);
             for (int i = 0; i < boards.Count; i++)
                 boards[i].mainTextureOffset = new Vector2(time * 0.05f, 0);
         }
 
         static void FloodLight(Transform parent, Vector3 at)
         {
-            Shapes.Make(PrimitiveType.Cylinder, parent, at + Vector3.up * 9f, new Vector3(0.4f, 9f, 0.4f), new Color(0.3f, 0.3f, 0.34f));
+            Shapes.Make(PrimitiveType.Cylinder, parent, at + Vector3.up * 13f, new Vector3(0.5f, 13f, 0.5f), new Color(0.3f, 0.3f, 0.34f));
             var head = new GameObject("Lamps").transform;
             head.SetParent(parent, false);
-            head.localPosition = at + Vector3.up * 18.5f;
+            head.localPosition = at + Vector3.up * 26.5f;
             head.localRotation = Quaternion.LookRotation(new Vector3(-at.x, 0, -at.z));
             // 1보다 밝은 색(HDR)이라 블룸이 번진다.
             var glow = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { color = new Color(3.2f, 3.1f, 2.8f) };
@@ -62,36 +79,6 @@ namespace RefereeGame.Game
             var quad = Shapes.Make(PrimitiveType.Quad, parent, position, new Vector3(size.x, size.y, 1), Color.white);
             quad.GetComponent<Renderer>().material = new Material(Shader.Find("Universal Render Pipeline/Unlit")) { mainTexture = texture, mainTextureScale = tiling };
             return quad;
-        }
-
-        static Texture2D CrowdTexture(System.Random random)
-        {
-            var texture = new Texture2D(256, 128) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Repeat };
-            var shirts = new[]
-            {
-                new Color(0.55f, 0.1f, 0.12f), new Color(0.1f, 0.2f, 0.5f), new Color(0.7f, 0.7f, 0.72f),
-                new Color(0.12f, 0.12f, 0.14f), new Color(0.5f, 0.45f, 0.2f),
-            };
-            for (int y = 0; y < 128; y++)
-                for (int x = 0; x < 256; x++)
-                    texture.SetPixel(x, y, new Color(0.07f, 0.07f, 0.09f));
-
-            for (int row = 0; row < 16; row++)
-                for (int column = 0; column < 51; column++)
-                {
-                    if (random.Next(100) < 6) continue;   // 빈자리
-                    int x = column * 5 + row % 2 * 2, y = row * 8;
-                    var shirt = shirts[random.Next(shirts.Length)] * (0.6f + (float)random.NextDouble() * 0.5f);
-                    shirt.a = 1;
-                    for (int dx = 0; dx < 4; dx++)
-                        for (int dy = 0; dy < 4; dy++) texture.SetPixel(x + dx, y + dy, shirt);
-                    var face = new Color(0.75f, 0.57f, 0.45f) * (0.5f + (float)random.NextDouble() * 0.5f);
-                    face.a = 1;
-                    for (int dx = 1; dx < 3; dx++)
-                        for (int dy = 4; dy < 6; dy++) texture.SetPixel(x + dx, y + dy, face);
-                }
-            texture.Apply();
-            return texture;
         }
 
         static Texture2D BoardTexture(System.Random random)
