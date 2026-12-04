@@ -144,7 +144,7 @@ static class CoreTests
                 var flow = new MatchFlow(session, seed);
                 float last = 0, seconds = 90f;
                 int scenes = 0, steps = 0;
-                while (flow.Stage != Stage.FullTime && steps++ < 200)
+                while (flow.Stage != Stage.FullTime && steps++ < 2000)
                 {
                     order &= flow.Minute >= last - 0.001f || flow.Stage == Stage.Kickoff;
                     last = flow.Minute;
@@ -155,7 +155,8 @@ static class CoreTests
                         case Stage.Kickoff:
                         case Stage.HalfWhistle: flow.Whistle(); break;
                         case Stage.Goal: flow.ConfirmGoal(); break;
-                        case Stage.OpenPlay: seconds += flow.BridgeSeconds; flow.Tick(flow.BridgeSeconds); break;
+                        case Stage.Out: seconds += 8f; flow.JudgeOut(flow.Out.Correct); break;
+                        case Stage.OpenPlay: seconds += 1f; flow.Tick(1f); break;
                         case Stage.HalfTime: flow.StartSecondHalf(); last = 0; break;
                         case Stage.Scene:
                             order &= (session.Current.Minute <= 45) == (flow.Half == 1);
@@ -204,6 +205,7 @@ static class CoreTests
                 if (flow.Stage == Stage.OpenPlay) flow.Tick(flow.BridgeSeconds);
                 else if (flow.Stage == Stage.HalfWhistle || flow.Stage == Stage.Kickoff) flow.Whistle();
                 else if (flow.Stage == Stage.Goal) flow.ConfirmGoal();
+                else if (flow.Stage == Stage.Out) flow.JudgeOut(flow.Out.Correct);
                 else
                 {
                     var s = flow.Session;
@@ -231,6 +233,7 @@ static class CoreTests
                 else if (flow.Stage == Stage.Kickoff || flow.Stage == Stage.HalfWhistle) flow.Whistle();
                 else if (flow.Stage == Stage.OpenPlay) flow.Tick(1f);
                 else if (flow.Stage == Stage.HalfTime) flow.StartSecondHalf();
+                else if (flow.Stage == Stage.Out) flow.JudgeOut(flow.Out.Correct);
                 else if (flow.Stage == Stage.Scene)
                 {
                     var s = flow.Session;
@@ -257,6 +260,55 @@ static class CoreTests
         }
         Check(restart && homeGoals > 0 && awayGoals > 0, "득점 뒤 실점 팀이 재킥오프하고 경기가 이어짐");
         Check(clockKept, "득점과 재킥오프 동안 시계 유지");
+
+        var touch = new OutOfPlay { Kicker = Side.Attack };
+        bool rules = touch.Correct == Restart.AwayThrow;
+        touch.Deflected = true;
+        rules &= touch.Correct == Restart.HomeThrow;
+        var line = new OutOfPlay { GoalLine = true, Defending = Side.Defence, Kicker = Side.Attack };
+        rules &= line.Correct == Restart.GoalKick && line.TeamFor(Restart.GoalKick) == Side.Defence;
+        line.Deflected = true;
+        rules &= line.Correct == Restart.Corner && line.TeamFor(Restart.Corner) == Side.Attack;
+        rules &= !line.Allows(Restart.HomeThrow) && !touch.Allows(Restart.Corner);
+        Check(rules, "마지막 터치에 따른 스로인·코너킥·골킥");
+
+        int outs = 0, matches = 300;
+        bool counted = true, paused = true;
+        for (int seed = 0; seed < matches; seed++)
+        {
+            var flow = new MatchFlow(new MatchSession(0, false, seed), seed);
+            int steps = 0, here = 0;
+            while (flow.Stage != Stage.FullTime && steps++ < 2000)
+            {
+                if (flow.Stage == Stage.Intro) flow.CallCaptains();
+                else if (flow.Stage == Stage.CoinToss) { flow.TossCoin(); flow.TakePositions(); }
+                else if (flow.Stage == Stage.Kickoff || flow.Stage == Stage.HalfWhistle) flow.Whistle();
+                else if (flow.Stage == Stage.OpenPlay) flow.Tick(1f);
+                else if (flow.Stage == Stage.HalfTime) flow.StartSecondHalf();
+                else if (flow.Stage == Stage.Goal) flow.ConfirmGoal();
+                else if (flow.Stage == Stage.Scene)
+                {
+                    var s = flow.Session;
+                    s.Decide(Call.PlayOn, Card.None);
+                    flow.ResolveScene(s.Confirm());
+                }
+                else
+                {
+                    float minute = flow.Minute;
+                    // 홀수 번째는 일부러 틀리게 판정한다.
+                    var right = flow.Out.Correct;
+                    var other = right == Restart.Corner ? Restart.GoalKick : right == Restart.GoalKick ? Restart.Corner
+                        : right == Restart.HomeThrow ? Restart.AwayThrow : Restart.HomeThrow;
+                    flow.JudgeOut(here % 2 == 0 ? right : other);
+                    here++;
+                    paused &= flow.Stage == Stage.OpenPlay && Math.Abs(flow.Minute - minute) < 0.001f;
+                }
+            }
+            counted &= flow.Stage == Stage.FullTime && flow.OutCalls == here && flow.OutCorrect == (here + 1) / 2;
+            outs += here;
+        }
+        Check(counted && paused, "아웃 판정을 따로 세고 경기를 이어 감");
+        Check(outs >= matches * 2 && outs <= matches * 10, "한 경기 아웃 상황 평균 2~10번");
 
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         return failures;

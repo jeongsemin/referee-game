@@ -522,7 +522,8 @@ namespace RefereeGame.Game
                 GUILayout.Label("판정 정확도 " + match.Accuracy + "   경기 통제 " + match.Control + "   평점 " + match.Rating
                     + " / 통과 " + match.League.PassRating, label);
                 GUILayout.Label(match.Promoted ? "통과! 다음 단계에 도전할 수 있습니다." : "통과하지 못했습니다. 다시 도전하세요.", label);
-                scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(400));
+                GUILayout.Label("스로인·코너킥·골킥 판정 " + flow.OutCorrect + " / " + flow.OutCalls + " 정확 (평점에는 넣지 않음)", label);
+                scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(370));
                 foreach (var v in match.Verdicts)
                 {
                     GUILayout.Label(v.Scenario.Minute + "분  " + (v.Score == 100 ? "[정확]" : v.CallCorrect ? "[카드 오류]" : "[오심]")

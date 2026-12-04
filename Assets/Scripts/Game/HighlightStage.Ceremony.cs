@@ -24,6 +24,7 @@ namespace RefereeGame.Game
         {
             if (centreMarks != null) centreMarks.gameObject.SetActive(false);
             if (coin != null) coin.gameObject.SetActive(false);
+            if (sideLine != null) sideLine.gameObject.SetActive(false);
         }
 
         // 중앙선, 반지름 9.15m의 센터서클, 중앙점

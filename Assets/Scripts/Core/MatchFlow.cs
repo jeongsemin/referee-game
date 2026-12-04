@@ -10,6 +10,7 @@ namespace RefereeGame.Core
         OpenPlay,     // 일반 진행: 시계가 빠르게 흐른다
         Scene,        // 판정 장면
         Goal,         // 득점: 심판의 득점 인정을 기다린다
+        Out,          // 공이 나갔다: 재개 방법을 판정한다
         HalfWhistle,  // 추가시간까지 끝나 종료 휘슬을 기다린다
         HalfTime,
         FullTime,
@@ -90,10 +91,43 @@ namespace RefereeGame.Core
         bool addedAnnounced;
         int awayGoalAt = -1;   // 이 일반 진행에서 원정 팀이 득점하면 1
 
+        /// <summary>지금(또는 직전) 공이 나간 상황.</summary>
+        public OutOfPlay Out { get; private set; }
+        public int OutCalls { get; private set; }
+        public int OutCorrect { get; private set; }
+        readonly Random outRandom;
+        bool outPending;
+
+        void RollOut()
+        {
+            Out = new OutOfPlay
+            {
+                GoalLine = outRandom.Next(100) < 45,
+                Defending = outRandom.Next(2) == 0 ? Side.Attack : Side.Defence,
+                Kicker = outRandom.Next(2) == 0 ? Side.Attack : Side.Defence,
+                Deflected = outRandom.Next(100) < 45,
+            };
+            Stage = Stage.Out;
+        }
+
+        /// <summary>재개 방법을 판정하고 경기를 잇는다. 평점에는 넣지 않고 따로 센다.</summary>
+        public void JudgeOut(Restart call)
+        {
+            Require(Stage.Out);
+            if (!Out.Allows(call)) throw new InvalidOperationException("그 라인에서는 할 수 없는 재개입니다: " + call);
+            OutCalls++;
+            if (call == Out.Correct) OutCorrect++;
+            string team = Out.TeamFor(call) == Side.Attack ? "홍룡 FC" : "청해 FC";
+            string how = call == Restart.Corner ? "코너킥" : call == Restart.GoalKick ? "골킥" : "스로인";
+            Event = team + " " + how + "으로 재개";
+            Stage = Stage.OpenPlay;
+        }
+
         public MatchFlow(MatchSession session, int seed)
         {
             Session = session;
             random = new Random(seed ^ 0x5f3759);
+            outRandom = new Random(seed ^ 0x2468ace);
             int count = session.Scenarios.Count;
             // 장면 사이와 전후반 끝의 구간 수는 장면 수 + 2
             float rest = TargetSeconds - 90f - count * SceneSeconds;
@@ -154,7 +188,7 @@ namespace RefereeGame.Core
             {
                 if (Stage == Stage.Intro || Stage == Stage.CoinToss || (Stage == Stage.Kickoff && !AfterGoal)) return (Half - 1) * 45;
                 if (Stage == Stage.Scene) return Session.Current.Minute;
-                if (Stage == Stage.OpenPlay || Stage == Stage.Goal || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
+                if (Stage == Stage.OpenPlay || Stage == Stage.Out || Stage == Stage.Goal || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
                 return toMinute;
             }
         }
@@ -216,6 +250,12 @@ namespace RefereeGame.Core
         {
             if (Stage != Stage.OpenPlay) return;
             Elapsed += dt;
+            if (outPending && Elapsed >= BridgeSeconds * 0.35f)
+            {
+                outPending = false;
+                RollOut();
+                return;
+            }
             if (awayGoalAt == 1 && Elapsed >= BridgeSeconds * 0.6f)
             {
                 awayGoalAt = -1;
@@ -270,6 +310,7 @@ namespace RefereeGame.Core
             if (addedAnnounced) toMinute = HalfEnd + Added;
             else toMinute = SceneLeftInHalf ? Session.Current.Minute : HalfEnd;
             Elapsed = 0;
+            outPending = outRandom.Next(100) < 40;
             awayGoalAt = random.Next(100) < 7 ? 1 : -1;
             Stage = Stage.OpenPlay;
         }

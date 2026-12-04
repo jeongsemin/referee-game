@@ -10,6 +10,7 @@ namespace RefereeGame.Game
         float openTime;
         float sceneTime, tossedAt, clearedAt;
         bool wasEncroaching;
+        OutOfPlay shownOut;
         float cheerUntil;
         Side cheerSide;
 
@@ -41,6 +42,7 @@ namespace RefereeGame.Game
             else if (flow.Stage == Stage.CoinToss) stage.PoseCoinToss(sceneTime, tossedAt < 0 ? -1 : sceneTime - tossedAt, flow.Heads);
             else if (flow.Stage == Stage.Kickoff) PoseKickoffNow();
             else if (flow.Stage == Stage.Goal) stage.PoseGoal(sceneTime, flow.Scorer);
+            else if (flow.Stage == Stage.Out) stage.PoseOut(sceneTime, flow.Out);
             int home = flow.Home, away = flow.Away;
             if (flow.Stage == Stage.OpenPlay)
             {
@@ -48,6 +50,8 @@ namespace RefereeGame.Game
                 flow.Tick(Time.deltaTime);
                 stage.PoseOpenPlay(openTime);
             }
+            // 건너뛰기 버튼으로 바뀐 경우도 화면이 아직 아웃 장면이 아니므로 여기서 잡는다.
+            if (flow.Stage == Stage.Out && shownOut != flow.Out) ShowOut();
             if (flow.Away != away) Cheer(Side.Defence);
             if (flow.Home != home) Cheer(Side.Attack);
             if (flow.Stage == Stage.Scene) NextHighlight();
@@ -132,6 +136,48 @@ namespace RefereeGame.Game
             });
         }
 
+        void ShowOut()
+        {
+            shownOut = flow.Out;
+            sceneTime = 0;
+            stage.LoadOut(flow.Out);
+            stage.PoseOut(0, flow.Out);
+            hands.Show(Gesture.None);
+        }
+
+        void DrawOut()
+        {
+            var situation = flow.Out;
+            if (sceneTime < HighlightStage.OutDuration) return;
+            string where = situation.GoalLine ? TeamName(situation.Defending) + " 골라인" : "터치라인";
+            Panel(new Rect(290, 550, 700, 150), () =>
+            {
+                GUILayout.Label("공이 " + where + " 밖으로 나갔습니다. 어떻게 재개합니까?", label);
+                GUILayout.FlexibleSpace();
+                GUILayout.BeginHorizontal();
+                if (situation.GoalLine)
+                {
+                    if (Button("코너킥 (" + TeamName(situation.TeamFor(Restart.Corner)) + ")")) Judge(Restart.Corner);
+                    if (Button("골킥 (" + TeamName(situation.TeamFor(Restart.GoalKick)) + ")")) Judge(Restart.GoalKick);
+                }
+                else
+                {
+                    if (Button(RedTeam + " 스로인")) Judge(Restart.HomeThrow);
+                    if (Button(BlueTeam + " 스로인")) Judge(Restart.AwayThrow);
+                }
+                // 다시 보기는 스트리머 모드에서만
+                if (match.StreamerMode && Button("다시 보기")) sceneTime = 0;
+                GUILayout.EndHorizontal();
+            });
+        }
+
+        void Judge(Restart call)
+        {
+            flow.JudgeOut(call);
+            ShowField();
+            hands.Show(call == Restart.Corner ? Gesture.ArmUp : Gesture.PointFoul);
+        }
+
         void ShowGoal()
         {
             sceneTime = 0;
@@ -176,6 +222,7 @@ namespace RefereeGame.Game
                 case Stage.Intro: DrawIntro(); break;
                 case Stage.CoinToss: DrawCoinToss(); break;
                 case Stage.Kickoff: DrawKickoff(); break;
+                case Stage.Out: DrawOut(); break;
 
                 case Stage.Goal:
                     FlowPanel(flow.Event + "\n" + TeamName(flow.Scorer == Side.Attack ? Side.Defence : Side.Attack) + "의 킥오프로 다시 시작합니다.",
