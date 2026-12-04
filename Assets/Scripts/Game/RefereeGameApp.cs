@@ -12,7 +12,7 @@ namespace RefereeGame.Game
     /// </summary>
     public sealed partial class RefereeGameApp : MonoBehaviour
     {
-        enum Phase { Menu, Positioning, Watching, Deciding, Protest, Reaction, Report, RunCompare, Sequence }
+        enum Phase { Menu, Positioning, Watching, Deciding, Protest, Reaction, Report, RunCompare, Sequence, Flow }
         // Deciding은 상의 후 재판정(reviewing)에도 쓴다.
 
         float compareTime, compareSpeed = 4f, compareRate = 1f;
@@ -72,11 +72,12 @@ namespace RefereeGame.Game
             ReactCrowd();
             stage.Stadium.Animate(Time.time);
             // 팔 흔들림은 장면이 흐를 때만 보인다.
-            bool moving = (phase == Phase.Watching && !paused) || (phase == Phase.Sequence && (replayingPlay || play.Step == Step.Live));
+            bool moving = (phase == Phase.Flow && flow.Stage == Stage.OpenPlay) || (phase == Phase.Watching && !paused) || (phase == Phase.Sequence && (replayingPlay || play.Step == Step.Live));
             hands.Swing(moving ? stage.RunAmount : 0f, stage.RunPhase);
             hands.Update();
 
             if (phase == Phase.Sequence) UpdateSequence();
+            else if (phase == Phase.Flow) UpdateFlow();
             else if (phase == Phase.RunCompare)
             {
                 compareTime += Time.deltaTime * compareRate;
@@ -106,6 +107,7 @@ namespace RefereeGame.Game
         void ReactCrowd()
         {
             Side? winner = null;
+            if (phase == Phase.Flow && Time.time < cheerUntil) winner = cheerSide;
             if (phase == Phase.Protest || phase == Phase.Reaction) winner = verdict.Favoured;
             else if (phase == Phase.Sequence && !replayingPlay && play.Step != Step.FreeKick && play.Step != Step.Resumed)
             {
@@ -125,7 +127,7 @@ namespace RefereeGame.Game
             seed = Environment.TickCount;
             match = new MatchSession(league, streamerMode, seed);
             lastMood = null;
-            NextHighlight();
+            StartFlow();
         }
 
         void NextHighlight()
@@ -220,24 +222,6 @@ namespace RefereeGame.Game
             phase = Phase.Deciding;
         }
 
-        void Continue()
-        {
-            match.Next();
-            if (!match.Finished)
-            {
-                NextHighlight();
-                return;
-            }
-            if (match.Promoted && match.LeagueIndex + 1 < League.All.Length && match.LeagueIndex + 1 > unlocked)
-            {
-                unlocked = match.LeagueIndex + 1;
-                PlayerPrefs.SetInt(UnlockKey, unlocked);
-                PlayerPrefs.Save();
-            }
-            scroll = Vector2.zero;
-            phase = Phase.Report;
-        }
-
         void OnGUI()
         {
             if (label == null) BuildStyles();
@@ -247,6 +231,7 @@ namespace RefereeGame.Game
 
             if (phase != Phase.Menu && phase != Phase.Report && phase != Phase.RunCompare && phase != Phase.Sequence) DrawStatus();
             if (phase == Phase.Sequence) DrawSequence();
+            if (phase == Phase.Flow) DrawFlow();
             if (phase == Phase.RunCompare) DrawRunCompare();
             if (phase == Phase.Watching) DrawRefCam();
 
@@ -303,15 +288,15 @@ namespace RefereeGame.Game
             var name = new GUIStyle(label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             Swatch(new Rect(36, 24, 14, 36), new Color(0.85f, 0.12f, 0.12f), Color.white);
             GUI.Label(new Rect(56, 24, 220, 36), RedTeam, name);
-            GUI.Label(new Rect(276, 24, 90, 36), "vs", name);
+            GUI.Label(new Rect(276, 24, 90, 36), flow.Home + " : " + flow.Away, name);
             GUI.Label(new Rect(366, 24, 220, 36), BlueTeam, name);
             Swatch(new Rect(590, 24, 14, 36), new Color(0.12f, 0.28f, 0.85f), Color.black);
 
             // 장면 안에서 흐른 시간만큼 초가 올라가고, 다시 보기에서는 함께 되감긴다.
             float elapsed = phase == Phase.Positioning ? 0f
                 : phase == Phase.Watching ? Mathf.Min(clock, HighlightStage.Duration) : HighlightStage.Duration;
-            int minute = match.Current.Minute;
-            string time = (minute <= 45 ? "전반 " : "후반 ") + minute.ToString("00") + ":" + ((int)elapsed).ToString("00");
+            string time = flow.Clock;
+            if (phase != Phase.Flow) time = (flow.Half == 1 ? "전반 " : "후반 ") + match.Current.Minute.ToString("00") + ":" + ((int)elapsed).ToString("00");
             if (phase == Phase.Watching && replaying) time += "  (다시 보기)";
             GUI.Label(new Rect(36, 66, 568, 36), time, name);
         }
@@ -333,7 +318,7 @@ namespace RefereeGame.Game
             // 경기 중에는 수치를 보여 주지 않고 분위기만 알려 준다.
             Panel(new Rect(640, 14, 620, 96), () =>
             {
-                GUILayout.Label(match.League.Name + "   장면 " + (match.Index + 1) + "/" + match.Scenarios.Count
+                GUILayout.Label(match.League.Name + "   장면 " + System.Math.Min(match.Index + 1, match.Scenarios.Count) + "/" + match.Scenarios.Count
                     + (match.StreamerMode ? "   [스트리머 모드]" : ""), label);
                 GUILayout.Label("다시 보기 " + (match.StreamerMode ? "무제한" : match.ReplaysLeft.ToString()) + "   VAR " + match.VarLeft
                     + (lastMood == null ? "" : "   " + lastMood), label);
@@ -365,7 +350,7 @@ namespace RefereeGame.Game
             Panel(new Rect(340, 70, 600, 590), () =>
             {
                 GUILayout.Label("심판의 눈", title);
-                GUILayout.Label("하이라이트를 보고 휘슬을 부세요. 평점을 넘기면 상위 리그가 열립니다.", label);
+                GUILayout.Label("한 경기(약 12분)를 맡아 판정하세요. 평점을 넘기면 상위 리그가 열립니다.", label);
                 GUILayout.Space(12);
                 for (int i = 0; i < League.All.Length; i++)
                 {
@@ -533,7 +518,7 @@ namespace RefereeGame.Game
             Panel(new Rect(190, 40, 900, 640), () =>
             {
                 GUILayout.Label("심판 평가 보고서", title);
-                GUILayout.Label(RedTeam + " vs " + BlueTeam, label);
+                GUILayout.Label(RedTeam + " " + flow.Home + " : " + flow.Away + " " + BlueTeam, label);
                 GUILayout.Label("판정 정확도 " + match.Accuracy + "   경기 통제 " + match.Control + "   평점 " + match.Rating
                     + " / 통과 " + match.League.PassRating, label);
                 GUILayout.Label(match.Promoted ? "통과! 다음 단계에 도전할 수 있습니다." : "통과하지 못했습니다. 다시 도전하세요.", label);

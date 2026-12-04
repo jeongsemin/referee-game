@@ -70,10 +70,10 @@ namespace RefereeGame.Core
 
         public static readonly League[] All =
         {
-            new League { Name = "유소년 리그 (튜토리얼)", Highlights = 4, Replays = 3, VarChecks = 0, DecisionSeconds = 0f,  ProtestBase = 15, PassRating = 55 },
-            new League { Name = "지역 아마추어 리그",     Highlights = 5, Replays = 2, VarChecks = 0, DecisionSeconds = 15f, ProtestBase = 35, PassRating = 65 },
-            new League { Name = "프로 1부 리그",          Highlights = 6, Replays = 1, VarChecks = 1, DecisionSeconds = 10f, ProtestBase = 50, PassRating = 70 },
-            new League { Name = "국제 대회",              Highlights = 7, Replays = 1, VarChecks = 2, DecisionSeconds = 7f,  ProtestBase = 60, PassRating = 75 },
+            new League { Name = "유소년 리그 (튜토리얼)", Highlights = 10, Replays = 3, VarChecks = 0, DecisionSeconds = 0f,  ProtestBase = 15, PassRating = 55 },
+            new League { Name = "지역 아마추어 리그",     Highlights = 11, Replays = 2, VarChecks = 0, DecisionSeconds = 15f, ProtestBase = 35, PassRating = 65 },
+            new League { Name = "프로 1부 리그",          Highlights = 12, Replays = 1, VarChecks = 1, DecisionSeconds = 10f, ProtestBase = 50, PassRating = 70 },
+            new League { Name = "국제 대회",              Highlights = 12, Replays = 1, VarChecks = 2, DecisionSeconds = 7f,  ProtestBase = 60, PassRating = 75 },
         };
     }
 }

@@ -34,7 +34,7 @@ namespace RefereeGame.Core
                     Incident = incident,
                     Severity = PickSeverity(leagueIndex, random),
                     InBox = incident != Incident.Offside && incident != Incident.Onside && random.Next(100) < 45,
-                    Minute = Math.Min(90, 5 + i * 85 / league.Highlights + random.Next(8)),
+                    Minute = MinuteOf(i, league.Highlights, random),
                     Protester = (Temper)random.Next(4),
                     // 상위 리그일수록 차이가 작아 구별이 어렵다.
                     Margin = 1.1f - leagueIndex * 0.22f + (float)random.NextDouble() * 0.2f,
@@ -43,6 +43,15 @@ namespace RefereeGame.Core
                 list.Add(scenario);
             }
             return list;
+        }
+
+        // 장면을 전후반에 나눠 고르게 놓는다. 45분을 넘지 않고 순서대로다.
+        static int MinuteOf(int i, int count, Random random)
+        {
+            int first = (count + 1) / 2;
+            bool second = i >= first;
+            int inHalf = second ? i - first : i, size = second ? count - first : first;
+            return (second ? 45 : 0) + 2 + inHalf * 40 / size + random.Next(3);
         }
 
         static Severity PickSeverity(int leagueIndex, Random random)

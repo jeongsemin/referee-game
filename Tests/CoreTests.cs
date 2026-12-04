@@ -136,6 +136,42 @@ static class CoreTests
         if (open.Step == Step.Protest) open.Keep();
         Check(!open.CanTakeFreeKick, "노파울 득점은 프리킥 없음");
 
+        bool order = true, ends = true, length = true, goals = false;
+        for (int seed = 0; seed < 300; seed++)
+            for (int league = 0; league < League.All.Length; league++)
+            {
+                var session = new MatchSession(league, false, seed);
+                var flow = new MatchFlow(session, seed);
+                float last = 0, seconds = 90f;
+                int scenes = 0, steps = 0;
+                while (flow.Stage != Stage.FullTime && steps++ < 200)
+                {
+                    order &= flow.Minute >= last - 0.001f || flow.Stage == Stage.Kickoff;
+                    last = flow.Minute;
+                    switch (flow.Stage)
+                    {
+                        case Stage.Kickoff:
+                        case Stage.HalfWhistle: flow.Whistle(); break;
+                        case Stage.OpenPlay: seconds += flow.BridgeSeconds; flow.Tick(flow.BridgeSeconds); break;
+                        case Stage.HalfTime: flow.StartSecondHalf(); last = 0; break;
+                        case Stage.Scene:
+                            order &= (session.Current.Minute <= 45) == (flow.Half == 1);
+                            seconds += MatchFlow.SceneSeconds;
+                            scenes++;
+                            session.Decide(session.Current.CorrectCall, session.Current.CorrectCard);
+                            flow.ResolveScene(session.Confirm());
+                            break;
+                    }
+                }
+                ends &= flow.Stage == Stage.FullTime && scenes == session.Scenarios.Count && flow.Added >= 1;
+                length &= seconds >= 600f && seconds <= 900f;
+                goals |= flow.Home > 0 && flow.Away > 0;
+            }
+        Check(order, "전후반에 맞는 장면과 되돌아가지 않는 시계");
+        Check(ends, "모든 장면을 거쳐 경기 종료");
+        Check(length, "예상 경기 길이 10~15분");
+        Check(goals, "양 팀 득점이 점수에 반영");
+
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         return failures;
     }
