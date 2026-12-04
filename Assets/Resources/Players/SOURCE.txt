@@ -1,0 +1,5 @@
+a, b, c 선수 모델(.fbx)과 텍스처(.png)
+  제작: Blender 5.2의 MPFB 2.0.18(MakeHuman)로 생성. 유니폼 형태는 자체 스크립트로 만들었습니다.
+  원본 자산: makehuman_system_assets_cc0 (https://static.makehumancommunity.org/assets/assetpacks/makehuman_system_assets.html)
+  라이선스: Creative Commons CC0 1.0 Universal
+  이 폴더의 모델과 텍스처는 저장소의 "All rights reserved" 대상이 아닙니다.

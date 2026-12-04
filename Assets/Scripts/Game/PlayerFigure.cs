@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace RefereeGame.Game
 {
-    /// <summary>기본 도형으로 만든 로우폴리 선수. 에셋 없이 자세를 코드로 잡는다.</summary>
+    /// <summary>선수 한 명. 자세는 코드로 관절을 돌려 잡고, 겉모습은 PlayerSkin이 맡는다.</summary>
     public sealed class PlayerFigure
     {
         public readonly Transform Root;
@@ -15,11 +15,6 @@ namespace RefereeGame.Game
         public bool Sliding { get; private set; }
         readonly float variation;   // 같은 유형이라도 선수마다 ±6%
 
-        static readonly Color[] Skins =
-        {
-            new Color(0.91f, 0.74f, 0.60f), new Color(0.76f, 0.55f, 0.40f), new Color(0.45f, 0.30f, 0.22f),
-        };
-
         public PlayerFigure(Transform parent, Color shirt, Color shorts, int number)
         {
             Style = number % 2 == 0 ? RunStyle.Strider : RunStyle.Patter;
@@ -29,36 +24,26 @@ namespace RefereeGame.Game
             body = new GameObject("Body").transform;
             body.SetParent(Root, false);
 
-            var skin = Skins[number % Skins.Length];
-            var hair = number % 2 == 0 ? new Color(0.08f, 0.06f, 0.05f) : new Color(0.35f, 0.22f, 0.10f);
-            Shapes.Make(PrimitiveType.Capsule, body, new Vector3(0, 1.19f, 0), new Vector3(0.46f, 0.34f, 0.28f), shirt);
-            Shapes.Make(PrimitiveType.Cube, body, new Vector3(0, 0.9f, 0), new Vector3(0.40f, 0.2f, 0.25f), shorts);
-            Shapes.Make(PrimitiveType.Cylinder, body, new Vector3(0, 1.52f, 0), new Vector3(0.11f, 0.05f, 0.11f), skin);
-            Shapes.Make(PrimitiveType.Sphere, body, new Vector3(0, 1.69f, 0), new Vector3(0.26f, 0.29f, 0.27f), skin);
-            Shapes.Make(PrimitiveType.Sphere, body, new Vector3(0, 1.76f, -0.025f), new Vector3(0.28f, 0.2f, 0.29f), hair);
-            Digits.Make(body, number, new Vector3(0, 1.22f, -0.15f), shirt.grayscale > 0.5f ? Color.black : Color.white);
+            leftLeg = Joint(body, new Vector3(-0.12f, 0.86f, 0));
+            rightLeg = Joint(body, new Vector3(0.12f, 0.86f, 0));
+            leftKnee = Joint(leftLeg, new Vector3(0, -0.42f, 0));
+            rightKnee = Joint(rightLeg, new Vector3(0, -0.42f, 0));
+            leftArm = Joint(body, new Vector3(-0.28f, 1.43f, 0));
+            rightArm = Joint(body, new Vector3(0.28f, 1.43f, 0));
+            leftElbow = Joint(leftArm, new Vector3(0, -0.3f, 0));
+            rightElbow = Joint(rightArm, new Vector3(0, -0.3f, 0));
 
-            leftLeg = Joint(body, new Vector3(-0.12f, 0.86f, 0), 0.43f, 0.17f, shorts);
-            rightLeg = Joint(body, new Vector3(0.12f, 0.86f, 0), 0.43f, 0.17f, shorts);
-            leftKnee = Joint(leftLeg, new Vector3(0, -0.42f, 0), 0.42f, 0.13f, shirt);   // 양말
-            rightKnee = Joint(rightLeg, new Vector3(0, -0.42f, 0), 0.42f, 0.13f, shirt);
-            var boot = new Color(0.95f, 0.85f, 0.1f);
-            Shapes.Make(PrimitiveType.Cube, leftKnee, new Vector3(0, -0.42f, 0.06f), new Vector3(0.14f, 0.09f, 0.27f), boot);
-            Shapes.Make(PrimitiveType.Cube, rightKnee, new Vector3(0, -0.42f, 0.06f), new Vector3(0.14f, 0.09f, 0.27f), boot);
-
-            leftArm = Joint(body, new Vector3(-0.28f, 1.43f, 0), 0.31f, 0.12f, shirt);
-            rightArm = Joint(body, new Vector3(0.28f, 1.43f, 0), 0.31f, 0.12f, shirt);
-            leftElbow = Joint(leftArm, new Vector3(0, -0.3f, 0), 0.32f, 0.09f, skin);
-            rightElbow = Joint(rightArm, new Vector3(0, -0.3f, 0), 0.32f, 0.09f, skin);
+            PlayerSkin.Attach(Root, body, new[] { leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow },
+                              number, shirt, shorts, variation);
+            Digits.Make(body, number, new Vector3(0, 1.29f, -0.175f), shirt.grayscale > 0.5f ? Color.black : Color.white);
         }
 
-        // 관절 위치에 빈 객체를 두고 그 아래에 마디를 달아 회전시킨다.
-        static Transform Joint(Transform parent, Vector3 at, float length, float width, Color color)
+        // 보이지 않는 관절. 자세는 이 객체들을 돌려서 만들고 PlayerSkin이 뼈대에 옮긴다.
+        static Transform Joint(Transform parent, Vector3 at)
         {
             var pivot = new GameObject("Joint").transform;
             pivot.SetParent(parent, false);
             pivot.localPosition = at;
-            Shapes.Make(PrimitiveType.Capsule, pivot, new Vector3(0, -length / 2f, 0), new Vector3(width, length / 2f + 0.02f, width), color);
             return pivot;
         }
 

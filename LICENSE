@@ -18,3 +18,5 @@ The Unity engine and packages remain under their owners' licenses.
 
 예외: Assets/Resources/Grass의 잔디 텍스처는 ambientCG의 CC0 1.0 자료입니다(SOURCE.txt).
 Exception: the grass textures in Assets/Resources/Grass are CC0 1.0 assets from ambientCG.
+예외: Assets/Resources/Players의 선수 모델과 텍스처는 MakeHuman의 CC0 1.0 자료로 만든 것입니다(SOURCE.txt).
+Exception: the player models and textures in Assets/Resources/Players are made from CC0 1.0 MakeHuman assets.
