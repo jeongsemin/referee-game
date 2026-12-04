@@ -142,6 +142,11 @@ namespace RefereeGame.Game
             passer.Reset();
             support.Reset();
 
+            // 장면에 직접 관여하지 않는 선수도 가만히 굳어 있지 않게 한다.
+            foreach (var figure in others) { figure.Reset(); figure.Ready(t); }
+            passer.Ready(t);
+            support.Ready(t);
+
             if (IsOffsideScene) PoseOffside(t);
             else if (IsArmScene) PoseArm(t);
             else PoseTackle(t);
@@ -337,6 +342,7 @@ namespace RefereeGame.Game
             }
             figure.Place(at, heading);
             if (speed > 0) figure.Run(travelled, speed);
+            else figure.Ready(t);
         }
 
         // (시각, x, z)
@@ -413,7 +419,8 @@ namespace RefereeGame.Game
             // 청해 5번: 흐른 공을 잡고 반대편 골대로 달린다.
             Follow(support, t, goalAt, Key(0.8f, -3f, 3f), Key(2.7f, pickup.x, pickup.z),
                 Key(6.4f, shootFrom.x, shootFrom.z), Key(7.2f, 0.2f, -19f), Key(8.6f, -5f, -22f));
-            if (t > PlaySequence.GoalTime) support.Protest(t);   // 골 세리머니
+            support.Kick(Part(t, 6.1f, 6.8f));   // 6.4초에 공이 발을 떠난다.
+            if (t > PlaySequence.GoalTime) support.Celebrate(t - PlaySequence.GoalTime);
 
             // 나머지 선수도 공의 흐름을 따라 움직인다.
             Follow(passer, t, ballAt, Key(0f, 4f, -7f), Key(1.9f, 3f, -3.5f), Key(7f, 2.2f, -17.5f), Key(8.2f, 1.8f, -20f));
@@ -429,6 +436,7 @@ namespace RefereeGame.Game
             float dive = Part(t, 6.55f, 7.1f);
             keeper.Place(new Vector3(set + side * 0.8f * dive, 0, -25f), Vector3.forward);
             if (dive > 0) keeper.Dive(dive, side);
+            else keeper.Ready(t);
         }
 
         // 심판의 동선 (시각, x, z). 접촉은 가까이서 보고, 역습은 10m 안팎을 두고 대각선으로 따라간다.

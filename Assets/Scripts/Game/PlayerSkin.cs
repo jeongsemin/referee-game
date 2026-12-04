@@ -24,7 +24,7 @@ namespace RefereeGame.Game
         /// <summary>
         /// joints는 왼다리, 오른다리, 왼무릎, 오른무릎, 왼팔, 오른팔, 왼팔꿈치, 오른팔꿈치 순서다.
         /// </summary>
-        public static void Attach(Transform root, Transform body, Transform[] joints, int number,
+        public static void Attach(Transform root, Transform body, Transform chest, Transform[] joints, int number,
                                   Color shirt, Color shorts, float size)
         {
             string variant = Variants[number % Variants.Length];
@@ -53,14 +53,14 @@ namespace RefereeGame.Game
             skin.hips = bones["Hips"];
             skin.hipRest = root.InverseTransformPoint(skin.hips.position);
             // 부모 뼈부터 차례로 옮겨야 한다.
-            string[] driven = { "Hips", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm" };
+            string[] driven = { "Hips", "Spine1", "LeftUpLeg", "RightUpLeg", "LeftLeg", "RightLeg", "LeftArm", "RightArm", "LeftForeArm", "RightForeArm" };
             for (int i = 0; i < driven.Length; i++)
             {
                 var bone = bones[driven[i]];
                 skin.links.Add(new Link
                 {
                     bone = bone,
-                    joint = i == 0 ? body : joints[i - 1],
+                    joint = i == 0 ? body : i == 1 ? chest : joints[i - 2],
                     rest = Quaternion.Inverse(root.rotation) * bone.rotation,
                 });
             }
