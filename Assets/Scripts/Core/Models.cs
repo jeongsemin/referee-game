@@ -55,6 +55,18 @@ namespace RefereeGame.Core
                 return Severity == Severity.Reckless ? Card.Yellow : Card.None;
             }
         }
+
+        /// <summary>카드를 받을 수 있는 쪽. 태클은 수비(청해 4번), 다이빙은 공격(홍룡 9번)이다.</summary>
+        public Side Offender { get { return Incident == Incident.Dive ? Side.Attack : Side.Defence; } }
+
+        public bool CardsApply { get { return Incident == Incident.FoulTackle || Incident == Incident.Dive; } }
+
+        /// <summary>이미 경고를 받은 선수가 또 경고감이면 두 번째 경고로 퇴장이다.</summary>
+        public Card CardFor(int priorYellows)
+        {
+            var card = CorrectCard;
+            return card == Card.Yellow && priorYellows > 0 ? Card.Red : card;
+        }
     }
 
     public sealed class League

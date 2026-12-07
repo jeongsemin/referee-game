@@ -403,7 +403,7 @@ namespace RefereeGame.Game
         {
             Panel(new Rect(190, 520, 900, 180), () =>
             {
-                GUILayout.Label(match.Current.Commentary, label);
+                GUILayout.Label(match.Current.Commentary + CardNote(), label);
                 GUILayout.Label("어디에서 지켜보겠습니까?", label);
                 GUILayout.BeginHorizontal();
                 // 선수들이 자리를 잡은 뒤에 고른다.
@@ -413,6 +413,15 @@ namespace RefereeGame.Game
                 if (Button("멀리 대각선에서", ready)) Choose(Position.Far);
                 GUILayout.EndHorizontal();
             });
+        }
+
+        // 앞서 내가 경고를 준 선수는 기록을 알 수 있다. 정답은 암시하지 않는다.
+        string CardNote()
+        {
+            int yellows = match.YellowsNow;
+            if (yellows <= 0) return "";
+            string who = match.Current.Offender == Side.Attack ? RedTeam + " 9번" : BlueTeam + " 4번";
+            return "\n(기록: " + who + " 선수는 이미 경고 " + yellows + "회)";
         }
 
         void Choose(Position chosen)
@@ -450,7 +459,7 @@ namespace RefereeGame.Game
                 else
                 {
                     string timer = match.League.DecisionSeconds > 0 && !match.StreamerMode ? "  (남은 시간 " + Mathf.CeilToInt(timeLeft) + "초)" : "";
-                    GUILayout.Label("판정하세요" + inBox + timer, label);
+                    GUILayout.Label("판정하세요" + inBox + timer + CardNote().Replace("\n", "  "), label);
                 }
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("카드:", label, GUILayout.Width(60));
@@ -538,7 +547,7 @@ namespace RefereeGame.Game
                 {
                     GUILayout.Label(v.Scenario.Minute + "분  " + (v.Score == 100 ? "[정확]" : v.CallCorrect ? "[카드 오류]" : "[오심]")
                         + "  실제: " + IncidentName(v.Scenario.Incident)
-                        + "\n      정답 " + CallName(v.Scenario.CorrectCall) + " / " + CardName(v.Scenario.CorrectCard)
+                        + "\n      정답 " + CallName(v.Scenario.CorrectCall) + " / " + CardName(v.CorrectCard) + (v.PriorYellows > 0 && v.CorrectCard != v.Scenario.CorrectCard ? " (경고 누적)" : "")
                         + "    내 판정 " + CallName(v.Call) + " / " + CardName(v.Card) + (v.TimedOut ? " (시간 초과)" : "")
                         + (v.Changed ? "\n      (번복 전 " + CallName(v.OriginalCall) + " / " + CardName(v.OriginalCard) + ")" : ""), label);
                 }

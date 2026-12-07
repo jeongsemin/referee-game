@@ -56,7 +56,7 @@ static class CoreTests
         Check(range, "통제·압박 수치가 0~100 유지");
 
         var perfect = new MatchSession(2, false, 7);
-        while (!perfect.Finished) { perfect.Decide(perfect.Current.CorrectCall, perfect.Current.CorrectCard); perfect.Confirm(); perfect.Next(); }
+        while (!perfect.Finished) { perfect.Decide(perfect.Current.CorrectCall, perfect.CorrectCardNow); perfect.Confirm(); perfect.Next(); }
         Check(perfect.Accuracy == 100 && perfect.Promoted, "모두 정답이면 승격");
 
         var wrong = new MatchSession(0, false, 7);
@@ -80,13 +80,44 @@ static class CoreTests
         var violent = new Scenario { Incident = Incident.FoulTackle, Severity = Severity.Excessive };
         Check(violent.CorrectCard == Card.Red, "과도한 힘의 태클은 퇴장");
 
+        // 경고 누적: 같은 선수가 또 경고감이면 두 번째 경고로 퇴장
+        var reckless = new Scenario { Incident = Incident.FoulTackle, Severity = Severity.Reckless };
+        Check(reckless.CardFor(0) == Card.Yellow && reckless.CardFor(1) == Card.Red, "두 번째 경고는 퇴장");
+        var careless = new Scenario { Incident = Incident.FoulTackle, Severity = Severity.Careless };
+        Check(careless.CardFor(1) == Card.None && violent.CardFor(1) == Card.Red, "가벼운 파울은 카드 없음, 퇴장감은 그대로");
+        Check(dive.Offender == Side.Attack && reckless.Offender == Side.Defence, "다이빙은 공격수, 태클은 수비수가 카드 대상");
+        {
+            // 레벨 2에는 다이빙·태클이 모두 나온다. 경고를 줄 때마다 같은 선수의 다음 정답이 퇴장으로 바뀌는지 본다.
+            bool sawSecond = false, consistent = true;
+            for (int seed = 1; seed <= 400 && !sawSecond; seed++)
+            {
+                var session = new MatchSession(3, false, seed);
+                var yellowGiven = new int[2];
+                while (!session.Finished)
+                {
+                    var s = session.Current;
+                    int before = s.CardsApply ? yellowGiven[(int)s.Offender] : 0;
+                    consistent &= session.YellowsNow == before;
+                    var card = session.CorrectCardNow;
+                    if (s.CardsApply && s.CorrectCard == Card.Yellow && before > 0) { sawSecond = true; consistent &= card == Card.Red; }
+                    session.Decide(s.CorrectCall, card);
+                    if (s.CardsApply && card == Card.Yellow) yellowGiven[(int)s.Offender]++;
+                    session.Confirm();
+                    session.Next();
+                }
+                consistent &= session.Accuracy == 100;
+            }
+            Check(sawSecond, "경고 누적 상황이 실제로 나옴");
+            Check(consistent, "경고 누적을 따라가면 계속 만점");
+        }
+
         var review = new MatchSession(0, false, 3);
         var truth = review.Current.CorrectCall;
         var mistake = truth == Call.PlayOn ? Call.Foul : Call.PlayOn;
         review.Decide(mistake, Card.None);
         Check(review.Control == 70 && review.Verdicts.Count == 0, "확정 전에는 수치가 변하지 않음");
         Check(review.Consult().Length == 2, "무전 의견은 두 개");
-        review.Revise(truth, review.Current.CorrectCard);
+        review.Revise(truth, review.CorrectCardNow);
         var revised = review.Confirm();
         Check(revised.Changed && revised.OriginalCall == mistake && revised.Score == 100 && revised.Mood == Mood.Cheer, "번복한 최종 판정으로 채점");
 
@@ -174,7 +205,7 @@ static class CoreTests
                             order &= (session.Current.Minute <= 45) == (flow.Half == 1);
                             seconds += MatchFlow.SceneSeconds;
                             scenes++;
-                            session.Decide(session.Current.CorrectCall, session.Current.CorrectCard);
+                            session.Decide(session.Current.CorrectCall, session.CorrectCardNow);
                             flow.ResolveScene(session.Confirm());
                             break;
                     }
@@ -221,7 +252,7 @@ static class CoreTests
                 else
                 {
                     var s = flow.Session;
-                    s.Decide(s.Current.CorrectCall, s.Current.CorrectCard);
+                    s.Decide(s.Current.CorrectCall, s.CorrectCardNow);
                     flow.ResolveScene(s.Confirm());
                 }
             }

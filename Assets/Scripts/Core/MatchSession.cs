@@ -19,7 +19,10 @@ namespace RefereeGame.Core
         public Side Favoured { get { return Call == Call.Foul ? Side.Attack : Side.Defence; } }
         public Mood Mood { get { return !CallCorrect ? Mood.Angry : CardCorrect && !TimedOut ? Mood.Cheer : Mood.Murmur; } }
         public bool CallCorrect { get { return Call == Scenario.CorrectCall; } }
-        public bool CardCorrect { get { return Card == Scenario.CorrectCard; } }
+        /// <summary>이 판정을 내릴 때 해당 선수가 이미 받은 경고 수.</summary>
+        public int PriorYellows;
+        public Card CorrectCard { get { return Scenario.CardFor(PriorYellows); } }
+        public bool CardCorrect { get { return Card == CorrectCard; } }
     }
 
     /// <summary>한 경기의 상태. 같은 입력에는 항상 같은 결과가 나온다(항의 발생만 시드 난수).</summary>
@@ -77,9 +80,26 @@ namespace RefereeGame.Core
         /// <summary>판정을 선언한다. 점수와 수치는 Confirm 전까지 바뀌지 않는다.</summary>
         public Verdict Decide(Call call, Card card, bool timedOut = false)
         {
-            Pending = new Verdict { Scenario = Current, Call = call, Card = card, TimedOut = timedOut };
+            Pending = new Verdict { Scenario = Current, Call = call, Card = card, TimedOut = timedOut, PriorYellows = YellowsNow };
             return Pending;
         }
+
+        /// <summary>지금 장면의 선수가 앞서 내가 준 경고 수. 같은 선수는 항상 같은 번호다.</summary>
+        public int YellowsNow
+        {
+            get
+            {
+                var now = Current;
+                int count = 0;
+                if (!now.CardsApply) return 0;
+                foreach (var v in Verdicts)
+                    if (v.Scenario.CardsApply && v.Scenario.Offender == now.Offender && v.Card == Card.Yellow) count++;
+                return count;
+            }
+        }
+
+        /// <summary>경고 누적까지 따진 지금 장면의 정답 카드.</summary>
+        public Card CorrectCardNow { get { return Current.CardFor(YellowsNow); } }
 
         /// <summary>판정이 맞아도 항의는 올 수 있고, 틀려도 없을 수 있다. 페널티킥에는 반드시 온다.</summary>
         public bool RollProtest(Verdict v)
