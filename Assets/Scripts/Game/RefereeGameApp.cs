@@ -375,6 +375,8 @@ namespace RefereeGame.Game
                     compareTime = 0;
                     phase = Phase.RunCompare;
                 }
+                // 편집기에서는 종료가 동작하지 않으므로 실행 파일에서만 보인다.
+                if (!Application.isEditor && Button("게임 종료")) Application.Quit();
             });
         }
 

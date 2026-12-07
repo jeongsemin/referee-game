@@ -8,10 +8,15 @@
 2. 이 폴더를 프로젝트로 연다.
 3. 아무 씬에서나 Play를 누른다(화면은 코드가 만든다).
 
+### 실행 파일(Windows)
+
+에디터 메뉴 `심판의 눈 > Windows exe 빌드`를 누르면 `Builds/Windows/RefereeEye.exe`가 만들어진다.
+`Builds/Windows` 폴더 전체가 있어야 실행된다. 종료는 메뉴의 "게임 종료" 또는 Alt+F4.
+
 ## 렌더링
 
 URP 17.6. `Assets/Editor/UrpSetup.cs`가 설정 에셋을 `Assets/Settings`에 만들어 연결한다.
-셰이더를 `Shader.Find`로 찾으므로 실행 파일을 빌드하기 전에는 셰이더 포함 설정이 필요하다.
+코드에서 `Shader.Find`로 찾는 셰이더는 `Assets/Resources/Build`의 재질로 빌드에 포함한다.
 
 ## 기능
 
