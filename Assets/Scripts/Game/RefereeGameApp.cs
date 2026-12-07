@@ -132,7 +132,7 @@ namespace RefereeGame.Game
 
         void NextHighlight()
         {
-            stage.Load(match.Current, seed + match.Index);
+            stage.LoadScene(match.Current, seed + match.Index);
             stage.Pose(0);
             stage.Look(Position.Far);
             hands.Show(Gesture.None);

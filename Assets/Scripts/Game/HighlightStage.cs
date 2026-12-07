@@ -148,6 +148,54 @@ namespace RefereeGame.Game
             }
         }
 
+        // 장면에 직접 나오지 않는 12명. 판정 장면에서도 경기장에 선수가 가득 차 보이도록 주변에 세운다.
+        PlayerFigure[] bystanders;
+        static readonly Stance[] BystanderStances = { Stance.HandsOnHips, Stance.Relaxed, Stance.HandsBack, Stance.Relaxed, Stance.HandsOnHips };
+
+        /// <summary>판정 장면을 불러오고 나머지 선수를 사건 지점 둘레에 세운다.</summary>
+        public void LoadScene(Scenario next, int seed)
+        {
+            Load(next, seed);
+            if (bystanders == null)
+            {
+                bystanders = new PlayerFigure[12];
+                for (int i = 0; i < 6; i++) { bystanders[i * 2] = redExtras[i]; bystanders[i * 2 + 1] = blueExtras[i]; }
+            }
+            var random = new System.Random(seed * 31 + 7);
+            for (int i = 0; i < bystanders.Length; i++)
+            {
+                float angle, distance = 11f + (float)random.NextDouble() * 13f;
+                Vector3 spot;
+                if (IsOffsideScene)
+                {
+                    // 오프사이드 줄(z=2) 뒤쪽에만 세워 마지막 수비수 판단에 끼어들지 않게 한다.
+                    spot = new Vector3(4f + (float)random.NextDouble() * 14f, 0, -4f - (float)random.NextDouble() * 22f);
+                }
+                else
+                {
+                    // 심판이 서는 쪽(-x와 -z 사이)은 비우고 사건 뒤쪽에 둔다.
+                    angle = Mathf.Lerp(-30f, 150f, (i + (float)random.NextDouble() * 0.8f) / bystanders.Length) * Mathf.Deg2Rad;
+                    spot = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance;
+                }
+                spot.x = Mathf.Clamp(spot.x, -16f, 22f);
+                spot.z = Mathf.Clamp(spot.z, -26f, 26f);
+                bystanders[i].Root.gameObject.SetActive(true);
+                bystanders[i].Reset();
+                bystanders[i].Place(spot, -spot);
+            }
+        }
+
+        void PoseBystanders(float t)
+        {
+            if (bystanders == null) return;
+            for (int i = 0; i < bystanders.Length; i++)
+            {
+                if (!bystanders[i].Root.gameObject.activeSelf) continue;
+                bystanders[i].Reset();
+                bystanders[i].Idle(t, BystanderStances[i % BystanderStances.Length], 1f);
+            }
+        }
+
         bool IsOffsideScene { get { return scenario.Incident == Incident.Offside || scenario.Incident == Incident.Onside; } }
         bool IsArmScene { get { return scenario.Incident == Incident.Handball || scenario.Incident == Incident.NaturalArm; } }
 
@@ -162,6 +210,7 @@ namespace RefereeGame.Game
             foreach (var figure in others) { figure.Reset(); figure.Ready(t); }
             passer.Ready(t);
             support.Ready(t);
+            PoseBystanders(t);
 
             if (IsOffsideScene) PoseOffside(t);
             else if (IsArmScene) PoseArm(t);
