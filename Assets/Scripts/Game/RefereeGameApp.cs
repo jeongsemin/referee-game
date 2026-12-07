@@ -29,7 +29,7 @@ namespace RefereeGame.Game
         string lastMood;   // 직전에 확정한 판정에 대한 관중 분위기
         Call[] opinions;   // 무전으로 들은 의견
         bool reviewing;
-        float clock, speed = 1f, timeLeft, protestProgress, protestSeconds = 1f;
+        float clock, speed = 1f, timeLeft, protestProgress, protestSeconds = 1f, arrivalTime;
         bool paused, streamerMode, replaying, usingVar;
         int unlocked, seed;
         Vector2 scroll;
@@ -91,6 +91,12 @@ namespace RefereeGame.Game
                 if (!usingVar) stage.Look(position, t);
                 if (clock >= HighlightStage.Duration && !paused) EndPlayback();
             }
+            else if (phase == Phase.Positioning)
+            {
+                // 일반 진행에서 장면 자리로 선수들이 뛰어 들어온다.
+                arrivalTime += Time.deltaTime;
+                stage.PoseArrival(arrivalTime, Position.Far);
+            }
             else if (phase == Phase.Deciding && !reviewing && match.League.DecisionSeconds > 0 && !match.StreamerMode)
             {
                 timeLeft -= Time.deltaTime;
@@ -132,9 +138,11 @@ namespace RefereeGame.Game
 
         void NextHighlight()
         {
+            stage.BeginArrival();
             stage.LoadScene(match.Current, seed + match.Index);
-            stage.Pose(0);
-            stage.Look(Position.Far);
+            stage.PrepareArrival();
+            arrivalTime = 0;
+            stage.PoseArrival(0, Position.Far);
             hands.Show(Gesture.None);
             card = Card.None;
             reviewing = false;
@@ -398,9 +406,11 @@ namespace RefereeGame.Game
                 GUILayout.Label(match.Current.Commentary, label);
                 GUILayout.Label("어디에서 지켜보겠습니까?", label);
                 GUILayout.BeginHorizontal();
-                if (Button("공격수 뒤에서")) Choose(Position.Behind);
-                if (Button("측면에서")) Choose(Position.Side);
-                if (Button("멀리 대각선에서")) Choose(Position.Far);
+                // 선수들이 자리를 잡은 뒤에 고른다.
+                bool ready = arrivalTime >= stage.ArrivalSeconds;
+                if (Button("공격수 뒤에서", ready)) Choose(Position.Behind);
+                if (Button("측면에서", ready)) Choose(Position.Side);
+                if (Button("멀리 대각선에서", ready)) Choose(Position.Far);
                 GUILayout.EndHorizontal();
             });
         }

@@ -37,6 +37,7 @@ namespace RefereeGame.Game
         // 킥오프 휘슬 때의 대형에서 시작하며, 찬 선수가 공을 가진다.
         void StartOpenPlay()
         {
+            returning = false;
             var start = new float[OpenPlaySim.Count, 2];
             for (int i = 0; i < OpenPlaySim.Count; i++)
             {
@@ -56,6 +57,18 @@ namespace RefereeGame.Game
             var ballAt = new Vector3(frame.BallX, 0.12f, frame.BallZ);
             ball.localPosition = ballAt;
 
+            // 판정 장면에서 돌아온 직후에는 장면의 자리에서 일반 진행의 자리로 뛰어 돌아온다.
+            if (returning && returnStart < 0)
+            {
+                returnStart = t;
+                float far = 0;
+                for (int i = 0; i < openPlayers.Length; i++)
+                    if (fromSpots[i].Has) far = Mathf.Max(far, Flat(fromSpots[i].At, new Vector3(frame.Players[i].X, 0, frame.Players[i].Z)));
+                returnSeconds = Mathf.Clamp(far / TransitionSpeed, 1.2f, 3.5f);
+            }
+            if (returning && t - returnStart >= returnSeconds) returning = false;
+            float back = returning ? ReturnEase(t) : 1f;
+
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
@@ -63,6 +76,28 @@ namespace RefereeGame.Game
                 var at = new Vector3(state.X, 0, state.Z);
                 float speed = state.Speed;
                 figure.Reset();
+                if (returning && fromSpots[i].Has)
+                {
+                    // 기억한 자리와 지금 자리를 섞은 위치를 쓰고, 속도는 0.1초 전과의 차이로 구한다.
+                    var now = ReturnAt(i, t, back);
+                    float before = Mathf.Max(returnStart, t - 0.1f);
+                    var velocity = t - before > 0.02f ? (now - ReturnAt(i, before, ReturnEase(before))) / (t - before) : Vector3.zero;
+                    float pace = velocity.magnitude;
+                    if (pace > 0.6f)
+                    {
+                        figure.Place(now, velocity);
+                        float stride = Mathf.Lerp(Flat(now, fromSpots[i].At), state.Stride, back);
+                        figure.Run(stride * OpenPlaySim.Effort(pace), pace);
+                    }
+                    else
+                    {
+                        figure.Place(now, ballAt - now);
+                        figure.Idle(t, Stance.Relaxed, 1f);
+                    }
+                    // 서 있던 방향에서 달리는 방향으로 서서히 돌아선다.
+                    figure.Root.localRotation = Quaternion.Slerp(fromSpots[i].Facing, figure.Root.localRotation, Mathf.SmoothStep(0, 1, (t - returnStart) / 0.5f));
+                    continue;
+                }
                 if (speed > 0.6f)
                 {
                     figure.Place(at, new Vector3(state.VelocityX, 0, state.VelocityZ));
@@ -92,6 +127,14 @@ namespace RefereeGame.Game
             var eye = new Vector3(frame.RefereeX, 1.9f, frame.RefereeZ);
             float refereeSpeed = t > 0.2f ? (frame.RefereeStride - openPlay.At(t - 0.2f).RefereeStride) / 0.2f : 0;
             Head(eye, follow, 9f, frame.RefereeStride, refereeSpeed, SettledView);
+
+            if (returning)
+            {
+                var blended = Vector3.Lerp(fromBall, ballAt, back);
+                blended.y = Mathf.Max(0.12f, blended.y);
+                ball.localPosition = blended;
+                BlendCamera(back);
+            }
         }
     }
 }

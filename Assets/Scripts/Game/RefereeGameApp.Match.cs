@@ -29,6 +29,7 @@ namespace RefereeGame.Game
         // 판정 장면이 아닌 화면으로 돌아간다.
         void ShowField()
         {
+            stage.BeginReturn();
             stage.LoadOpenPlay();
             stage.PoseOpenPlay(openTime);
             hands.Show(Gesture.None);
