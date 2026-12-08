@@ -23,6 +23,7 @@ namespace RefereeGame.Game
         readonly Transform ball, goalArea;
         readonly PlayerFigure keeper;
         readonly Transform counterGoal;
+        readonly GoalNet counterNet;
         Scenario scenario;
         public readonly Stadium Stadium;
         // 일반 진행과 경기 전후에만 나오는 나머지 선수 (팀당 6명)
@@ -61,6 +62,7 @@ namespace RefereeGame.Game
             Shapes.Make(PrimitiveType.Cube, counterGoal, new Vector3(-3.66f, 1.22f, -26), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
             Shapes.Make(PrimitiveType.Cube, counterGoal, new Vector3(3.66f, 1.22f, -26), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
             Shapes.Make(PrimitiveType.Cube, counterGoal, new Vector3(0, 2.44f, -26), new Vector3(7.44f, 0.12f, 0.12f), Color.white);
+            counterNet = Net(counterGoal, new Vector3(0, 0, -26), Vector3.right, Vector3.back);
             keeper = new PlayerFigure(root, new Color(0.95f, 0.55f, 0.1f), Color.black, 1);
             counterGoal.gameObject.SetActive(false);
             keeper.Root.gameObject.SetActive(false);
@@ -76,6 +78,9 @@ namespace RefereeGame.Game
             Shapes.Make(PrimitiveType.Cube, goalArea, new Vector3(-3.66f, 1.22f, 11), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
             Shapes.Make(PrimitiveType.Cube, goalArea, new Vector3(3.66f, 1.22f, 11), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
             Shapes.Make(PrimitiveType.Cube, goalArea, new Vector3(0, 2.44f, 11), new Vector3(7.44f, 0.12f, 0.12f), Color.white);
+            Net(goalArea, new Vector3(0, 0, 11), Vector3.right, Vector3.forward);
+            // +z 골문은 청해의 것이므로 청해 골키퍼 색을 쓴다.
+            sceneKeeper = new PlayerFigure(goalArea, AwayKeeperShirt, Color.black, 1);
         }
 
         // 잔디 질감은 ambientCG의 CC0 텍스처다(Assets/Resources/Grass/SOURCE.txt).
@@ -215,6 +220,7 @@ namespace RefereeGame.Game
             if (IsOffsideScene) PoseOffside(t);
             else if (IsArmScene) PoseArm(t);
             else PoseTackle(t);
+            PoseSceneKeeper(t);
         }
 
         void PoseTackle(float t)
@@ -378,6 +384,7 @@ namespace RefereeGame.Game
         {
             Load(new Scenario { Incident = Incident.CleanTackle }, seed);
             counterGoal.gameObject.SetActive(true);
+            counterNet.Ripple(GoalAt, -1f);
             keeper.Root.gameObject.SetActive(true);
         }
 
@@ -413,7 +420,7 @@ namespace RefereeGame.Game
         // (시각, x, z)
         static Vector3 Key(float time, float x, float z) { return new Vector3(time, x, z); }
 
-        static readonly Vector3 Pickup = new Vector3(-1.2f, 0, -3f), ShootFrom = new Vector3(0.5f, 0, -18f), GoalAt = new Vector3(3f, 1.1f, -27f);
+        static readonly Vector3 Pickup = new Vector3(-1.2f, 0, -3f), ShootFrom = new Vector3(0.5f, 0, -18f), GoalAt = new Vector3(3f, 1.1f, -27.3f);   // 골망에 닿는 곳
 
         static Vector3 AttackerAt(float t)
         {
@@ -450,6 +457,7 @@ namespace RefereeGame.Game
             var attackerAt = AttackerAt(t);
             var ballAt = SequenceBall(t);
             ball.localPosition = ballAt;
+            counterNet.Ripple(GoalAt, t - PlaySequence.GoalTime);
 
             // 홍룡 9번: 넘어졌다가 일어나 뒤따라간다.
             if (t < 3.2f)

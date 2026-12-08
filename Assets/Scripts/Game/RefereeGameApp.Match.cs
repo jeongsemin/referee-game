@@ -235,6 +235,8 @@ namespace RefereeGame.Game
                 case Stage.Out: DrawOut(); break;
 
                 case Stage.Goal:
+                    // 슛이 골망에 닿는 것을 본 뒤에 판정한다.
+                    if (sceneTime < HighlightStage.GoalShotTime + 0.5f) break;
                     FlowPanel(flow.Event + "\n" + TeamName(flow.Scorer == Side.Attack ? Side.Defence : Side.Attack) + "의 킥오프로 다시 시작합니다.",
                         "득점 인정 (센터 스팟 지시)", () =>
                         {

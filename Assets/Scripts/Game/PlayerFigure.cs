@@ -152,6 +152,37 @@ namespace RefereeGame.Game
             rightKnee.localRotation = Quaternion.Euler((flail ? 70f : 15f) * amount + 25f * air, 0, 0);
         }
 
+        /// <summary>
+        /// 넘어진 자세(down, sliding)에서 일어나기. progress 0→1: 한쪽 무릎을 꿇고 앉았다가 선다.
+        /// 넘어지는 동작을 거꾸로 돌리면 몸이 떠오르므로 따로 만든다.
+        /// </summary>
+        public void GetUp(float progress, float down, bool sliding)
+        {
+            if (sliding) Tackle(down);
+            else Fall(down, false);
+
+            var joints = new[] { body, chest, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow };
+            // 한쪽 무릎 앉기: 왼발은 앞에 딛고 오른 무릎은 땅에, 두 손은 앞 무릎 쪽
+            var kneel = new[]
+            {
+                new Vector3(6f, 0, 0), new Vector3(28f, 0, 0), new Vector3(-88f, 0, 0), new Vector3(0, 0, 0), new Vector3(92f, 0, 0),
+                new Vector3(95f, 0, 0), new Vector3(-45f, 0, -10f), new Vector3(-30f, 0, 12f), new Vector3(-40f, 0, 0), new Vector3(-30f, 0, 0),
+            };
+            const float Half = 0.55f;
+            bool rising = progress >= Half;
+            float k = Mathf.SmoothStep(0, 1, rising ? (progress - Half) / (1f - Half) : progress / Half);
+            for (int i = 0; i < joints.Length; i++)
+            {
+                var knelt = Quaternion.Euler(kneel[i]);
+                joints[i].localRotation = rising ? Quaternion.Slerp(knelt, Quaternion.identity, k)
+                    : Quaternion.Slerp(joints[i].localRotation, knelt, k);
+            }
+            var low = new Vector3(0, -0.42f, 0);
+            body.localPosition = rising ? Vector3.Lerp(low, Vector3.zero, k) : Vector3.Lerp(body.localPosition, low, k);
+            Down = down * (1f - Mathf.Clamp01(progress));
+            Sliding = sliding;
+        }
+
         /// <summary>골키퍼 다이빙. side 1은 자기 오른쪽, -1은 왼쪽. amount 0→1 동안 몸을 눕히며 뛰어오른다.</summary>
         public void Dive(float amount, float side)
         {

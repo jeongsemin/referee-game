@@ -9,7 +9,7 @@ namespace RefereeGame.Game
     public sealed partial class HighlightStage
     {
         public const float KickDuration = 3.6f;
-        const float WalkSpeed = 4.5f, RiseTime = 0.7f;
+        const float WalkSpeed = 4.5f, RiseTime = 1.1f;
 
         static readonly Vector3 FreeKickSpot = new Vector3(0.1f, 0.12f, 0.4f);
 
@@ -70,6 +70,7 @@ namespace RefereeGame.Game
         {
             float elapsed = progress * setupDuration;
             foreach (var m in moves) Walk(m, elapsed, time);
+            counterNet.Ripple(GoalAt, -1f);   // 취소된 득점의 골망은 제자리로
             keeper.Reset();
             keeper.Ready(time);
 
@@ -94,9 +95,7 @@ namespace RefereeGame.Game
                 // 넘어져 있던 선수는 먼저 일어난다.
                 figure.Root.localPosition = m.from;
                 figure.Root.localRotation = m.facing;
-                float down = Mathf.Lerp(m.down, 0, elapsed / m.Rise);
-                if (m.sliding) figure.Tackle(down);
-                else figure.Fall(down, false);
+                figure.GetUp(elapsed / m.Rise, m.down, m.sliding);
                 return;
             }
 

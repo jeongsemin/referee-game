@@ -11,7 +11,15 @@ namespace RefereeGame.Game
     {
         const float TransitionSpeed = 6.5f;
 
-        struct Spot { public bool Has; public Vector3 At; public Quaternion Facing; }
+        struct Spot
+        {
+            public bool Has, Sliding;
+            public Vector3 At;
+            public Quaternion Facing;
+            public float Down;
+            /// <summary>넘어져 있던 선수가 일어나는 데 쓰는 시간.</summary>
+            public float Rise { get { return Down > 0.05f ? RiseTime : 0f; } }
+        }
 
         readonly Spot[] fromSpots = new Spot[OpenPlaySim.Count];
         readonly Vector3[] toAt = new Vector3[OpenPlaySim.Count];
@@ -31,7 +39,8 @@ namespace RefereeGame.Game
                 var root = openPlayers[i].Root;
                 var at = root.localPosition;
                 at.y = 0;
-                fromSpots[i] = new Spot { Has = root.gameObject.activeInHierarchy && !IsSentOff(openPlayers[i]), At = at, Facing = root.localRotation };
+                fromSpots[i] = new Spot { Has = root.gameObject.activeInHierarchy && !IsSentOff(openPlayers[i]), At = at, Facing = root.localRotation,
+                    Down = openPlayers[i].Down, Sliding = openPlayers[i].Sliding };
             }
             fromBall = ball.localPosition;
             fromCameraAt = camera.transform.position;
@@ -112,7 +121,7 @@ namespace RefereeGame.Game
         // ── 판정 장면 → 일반 진행 ──
 
         bool returning;
-        float returnStart, returnSeconds;
+        float returnStart, returnSeconds, returnRise;   // returnRise: 가장 늦게 일어나는 선수의 시간
 
         /// <summary>일반 진행으로 돌아가기 전에 장면의 자리를 기억해 둔다.</summary>
         public void BeginReturn()
@@ -129,6 +138,15 @@ namespace RefereeGame.Game
             return Vector3.Lerp(fromSpots[i].At, new Vector3(state.X, 0, state.Z), ease);
         }
 
-        float ReturnEase(float time) { return Mathf.SmoothStep(0, 1, Mathf.Clamp01((time - returnStart) / returnSeconds)); }
+        // delay는 일어나느라 늦게 출발하는 시간이다.
+        float ReturnEase(float time, float delay = 0f) { return Mathf.SmoothStep(0, 1, Mathf.Clamp01((time - returnStart - delay) / returnSeconds)); }
+
+        // 넘어져 있던 선수는 그 자리에서 일어난다.
+        void PoseRising(PlayerFigure figure, Spot spot, float elapsed)
+        {
+            figure.Root.localPosition = spot.At;
+            figure.Root.localRotation = spot.Facing;
+            figure.GetUp(elapsed / spot.Rise, spot.Down, spot.Sliding);
+        }
     }
 }

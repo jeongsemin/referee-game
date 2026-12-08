@@ -37,6 +37,7 @@ namespace RefereeGame.Game
                 Shapes.Make(PrimitiveType.Cube, goalFrame, new Vector3(3, 1.22f, -3f), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
                 Shapes.Make(PrimitiveType.Cube, goalFrame, new Vector3(3, 1.22f, -10.32f), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
                 Shapes.Make(PrimitiveType.Cube, goalFrame, new Vector3(3, 2.44f, -6.66f), new Vector3(0.12f, 0.12f, 7.44f), Color.white);
+                Net(goalFrame, new Vector3(3, 0, -6.66f), Vector3.forward, Vector3.right);
             }
             sideLine.gameObject.SetActive(true);
             goalFrame.gameObject.SetActive(situation.GoalLine);

@@ -6,8 +6,11 @@ namespace RefereeGame.Game
     /// <summary>일반 진행·킥오프·득점 장면의 양쪽 골대와 골키퍼. 판정 장면에서는 숨긴다.</summary>
     public sealed partial class HighlightStage
     {
+        static readonly Color HomeKeeperShirt = new Color(0.9f, 0.85f, 0.1f), AwayKeeperShirt = new Color(0.15f, 0.7f, 0.3f);
+
         Transform pitchEnds;
         PlayerFigure[] goalkeepers;   // [0] 홍룡, [1] 청해
+        readonly GoalNet[] endNets = new GoalNet[2];   // [0] -z 골, [1] +z 골
 
         /// <summary>미니맵용 골키퍼 위치. 0은 홍룡, 1은 청해.</summary>
         public Vector3 KeeperAt(int i) { return goalkeepers == null ? Vector3.zero : goalkeepers[i].Root.localPosition; }
@@ -22,11 +25,12 @@ namespace RefereeGame.Game
                 BuildEnd(1f);
                 goalkeepers = new[]
                 {
-                    new PlayerFigure(pitchEnds, new Color(0.9f, 0.85f, 0.1f), Color.black, 1),
-                    new PlayerFigure(pitchEnds, new Color(0.15f, 0.7f, 0.3f), Color.black, 1),
+                    new PlayerFigure(pitchEnds, HomeKeeperShirt, Color.black, 1),
+                    new PlayerFigure(pitchEnds, AwayKeeperShirt, Color.black, 1),
                 };
             }
             pitchEnds.gameObject.SetActive(true);
+            foreach (var net in endNets) net.Ripple(Vector3.zero, -1f);
         }
 
         void HideKeepers()
@@ -45,6 +49,7 @@ namespace RefereeGame.Game
             foreach (float x in new[] { -3.66f, 3.66f })
                 Shapes.Make(PrimitiveType.Cube, pitchEnds, new Vector3(x, 1.22f, line), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
             Shapes.Make(PrimitiveType.Cube, pitchEnds, new Vector3(0, 2.44f, line), new Vector3(7.44f, 0.12f, 0.12f), Color.white);
+            endNets[end < 0 ? 0 : 1] = Net(pitchEnds, new Vector3(0, 0, line), Vector3.right, Vector3.forward * end);
         }
 
         // 일반 진행: 공을 따라 움직이고, 공이 가까우면 낮은 준비 자세를 잡는다.

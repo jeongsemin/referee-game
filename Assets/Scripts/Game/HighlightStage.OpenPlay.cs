@@ -63,11 +63,16 @@ namespace RefereeGame.Game
             {
                 returnStart = t;
                 float far = 0;
+                returnRise = 0;
                 for (int i = 0; i < openPlayers.Length; i++)
-                    if (fromSpots[i].Has) far = Mathf.Max(far, Flat(fromSpots[i].At, new Vector3(frame.Players[i].X, 0, frame.Players[i].Z)));
+                {
+                    if (!fromSpots[i].Has) continue;
+                    far = Mathf.Max(far, Flat(fromSpots[i].At, new Vector3(frame.Players[i].X, 0, frame.Players[i].Z)));
+                    returnRise = Mathf.Max(returnRise, fromSpots[i].Rise);
+                }
                 returnSeconds = Mathf.Clamp(far / TransitionSpeed, 1.2f, 3.5f);
             }
-            if (returning && t - returnStart >= returnSeconds) returning = false;
+            if (returning && t - returnStart >= returnSeconds + returnRise) returning = false;
             float back = returning ? ReturnEase(t) : 1f;
 
             for (int i = 0; i < openPlayers.Length; i++)
@@ -79,15 +84,22 @@ namespace RefereeGame.Game
                 figure.Reset();
                 if (returning && fromSpots[i].Has)
                 {
+                    float rise = fromSpots[i].Rise;
+                    if (t - returnStart < rise)
+                    {
+                        PoseRising(figure, fromSpots[i], t - returnStart);
+                        continue;
+                    }
                     // 기억한 자리와 지금 자리를 섞은 위치를 쓰고, 속도는 0.1초 전과의 차이로 구한다.
-                    var now = ReturnAt(i, t, back);
-                    float before = Mathf.Max(returnStart, t - 0.1f);
-                    var velocity = t - before > 0.02f ? (now - ReturnAt(i, before, ReturnEase(before))) / (t - before) : Vector3.zero;
+                    float own = ReturnEase(t, rise);
+                    var now = ReturnAt(i, t, own);
+                    float before = Mathf.Max(returnStart + rise, t - 0.1f);
+                    var velocity = t - before > 0.02f ? (now - ReturnAt(i, before, ReturnEase(before, rise))) / (t - before) : Vector3.zero;
                     float pace = velocity.magnitude;
                     if (pace > 0.6f)
                     {
                         figure.Place(now, velocity);
-                        float stride = Mathf.Lerp(Flat(now, fromSpots[i].At), state.Stride, back);
+                        float stride = Mathf.Lerp(Flat(now, fromSpots[i].At), state.Stride, own);
                         figure.Run(stride * OpenPlaySim.Effort(pace), pace);
                     }
                     else
@@ -96,7 +108,7 @@ namespace RefereeGame.Game
                         figure.Idle(t, Stance.Relaxed, 1f);
                     }
                     // 서 있던 방향에서 달리는 방향으로 서서히 돌아선다.
-                    figure.Root.localRotation = Quaternion.Slerp(fromSpots[i].Facing, figure.Root.localRotation, Mathf.SmoothStep(0, 1, (t - returnStart) / 0.5f));
+                    figure.Root.localRotation = Quaternion.Slerp(fromSpots[i].Facing, figure.Root.localRotation, Mathf.SmoothStep(0, 1, (t - returnStart - rise) / 0.5f));
                     continue;
                 }
                 if (speed > 0.6f)

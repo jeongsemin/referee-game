@@ -130,38 +130,122 @@ namespace RefereeGame.Game
         {
             LoadOpenPlay();
             ShowCentreMarks();
-            ball.gameObject.SetActive(false);   // 공은 골망 안에 있다
         }
 
-        /// <summary>득점한 팀은 모여 환호하고, 실점한 팀은 제자리로 걸어간다.</summary>
+        const float StrikeTime = 0.9f;
+        /// <summary>슛한 공이 골망에 닿는 시각. 득점 인정 버튼은 그 뒤에 보인다.</summary>
+        public const float GoalShotTime = 1.65f;
+
+        // 슛이 닿는 순간의 자리: (x, 득점하는 골 쪽으로 중앙선에서 나간 거리). 순서는 Tactic의 자리와 같다.
+        // 심판(x -9, 거리 16)과 공의 길 사이에는 아무도 서지 않게 정했다.
+        static readonly Vector2[] ShotScorers =
+        {
+            new Vector2(-6f, 6f), new Vector2(-1f, 3f), new Vector2(5f, 3f), new Vector2(10f, 7f), new Vector2(1f, 11f),
+            new Vector2(0f, 15f), new Vector2(8f, 14f), new Vector2(-3f, 14.5f), new Vector2(3.1f, 19.2f), new Vector2(9f, 23f),
+        };
+        static readonly Vector2[] ShotConceding =
+        {
+            new Vector2(4.8f, 22f), new Vector2(5f, 24.5f), new Vector2(6.5f, 27.5f), new Vector2(10f, 28f), new Vector2(7f, 18f),
+            new Vector2(5.5f, 15.5f), new Vector2(0.5f, 15f), new Vector2(-5f, 13f), new Vector2(2f, 6f), new Vector2(-4f, 7f),
+        };
+
+        /// <summary>
+        /// 9번 자리의 선수가 달려와 차고, 골키퍼는 반대로 몸을 날리며, 공이 골망을 흔든다.
+        /// 그 뒤 득점한 팀은 모여 환호하고 실점한 팀은 제자리로 걸어간다.
+        /// </summary>
         public void PoseGoal(float t, Side scorer)
         {
             float end = scorer == Side.Attack ? 1f : -1f;   // 득점한 팀이 공격하는 방향
-            var meet = new Vector3(-2f, 0, end * 7f);
+            var strikeAt = new Vector3(2.75f, 0.12f, end * 19.75f);
+            var impact = new Vector3(-2f, 1.1f, end * (OpenPlaySim.GoalZ + 1.3f));
+            var aim = impact - strikeAt;
+            aim.y = 0;
+            aim.Normalize();
+            var meet = new Vector3(1f, 0, end * 21f);
+            float after = t - GoalShotTime;
+
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
-                float gather = Mathf.Clamp01(t / (2f * Pace(i)));
                 bool scored = (i < Size) == (scorer == Side.Attack);
-                var from = Home(i);
-                var to = scored ? meet + Quaternion.Euler(0, i % Size * 36f + 18f, 0) * new Vector3(0, 0, 2.4f)
-                    : Vector3.Lerp(from, new Vector3(from.x, 0, end * 11f), 0.5f);
-                var at = Vector3.Lerp(from, to, gather);
+                var spot = (scored ? ShotScorers : ShotConceding)[i % Size];
+                var set = new Vector3(spot.x, 0, end * spot.y);
                 figure.Reset();
+
+                if (scored && i % Size == 8)
+                {
+                    // 차는 선수: 공 뒤 왼쪽에 디딤발이 오도록 선다.
+                    set = new Vector3(strikeAt.x, 0, strikeAt.z) - aim * 0.55f - Vector3.Cross(Vector3.up, aim) * 0.12f;
+                    if (after < 0)
+                    {
+                        float run = Mathf.Clamp01(t / StrikeTime);
+                        figure.Place(set - aim * 3.5f * (1f - run), aim);
+                        if (run < 1f) figure.Run(3.5f * run, 4f);
+                        figure.Kick((t - (StrikeTime - 0.36f)) / 0.8f);   // 진행 0.45에서 발이 공에 닿는다
+                        continue;
+                    }
+                }
+                else if (after < 0)
+                {
+                    float run = t / GoalShotTime;
+                    figure.Place(set - new Vector3(0, 0, end * 2f * (1f - run)), new Vector3(0, 0, end));
+                    figure.Run(2f * run + i * 0.37f, 1.6f);
+                    continue;
+                }
+
+                var to = scored ? meet + Quaternion.Euler(0, i % Size * 36f + 18f, 0) * new Vector3(0, 0, 2.4f)
+                    : Vector3.Lerp(set, new Vector3(set.x, 0, end * 11f), 0.5f);
+                float length = Vector3.Distance(set, to);
+                float seconds = Mathf.Max(0.6f, length / (scored ? 6f : 2.2f)) * Pace(i);
+                float gather = Mathf.Clamp01(after / seconds);
+                var at = Vector3.Lerp(set, to, gather);
                 if (gather < 1f)
                 {
-                    figure.Place(at, to - from);
-                    figure.Run(Vector3.Distance(from, at), scored ? 5f : 2f);
+                    figure.Place(at, to - set);
+                    figure.Run(length * gather, length / seconds);
                 }
                 else
                 {
                     figure.Place(at, scored ? meet - at : -at);
                     if (scored) figure.Celebrate(t + i * 0.2f);
-                    else figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((t - 2f * Pace(i)) / 0.6f));
+                    else figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((after - seconds) / 0.6f));
                 }
             }
+
             PoseKeepersWaiting(t);
-            Head(new Vector3(-12f, 1.72f, end * 3f), meet, 7f, 0, 0, SettledView);
+            PoseBeatenKeeper(t, end, strikeAt);
+
+            // 공: 차기 전에는 제자리, 맞은 뒤에는 포물선으로 날아가 골망을 흔들고 떨어진다.
+            float flight = Mathf.Clamp01((t - StrikeTime) / (GoalShotTime - StrikeTime));
+            var ballAt = Vector3.Lerp(strikeAt, impact, flight);
+            ballAt.y += 2f * flight * (1f - flight);
+            if (after > 0)
+                ballAt.y = Mathf.Lerp(impact.y, 0.12f, Mathf.SmoothStep(0, 1, after / 0.6f));
+            ball.localPosition = ballAt;
+            endNets[end < 0 ? 0 : 1].Ripple(impact, after);
+
+            // 심판은 공을 눈으로 따라가 골망을 확인한 뒤 환호하는 선수들 쪽으로 고개를 돌린다.
+            float follow = Mathf.SmoothStep(0, 1, flight);
+            float turn = Mathf.SmoothStep(0, 1, (after - 0.9f) / 1f);
+            var focus = Vector3.Lerp(Vector3.Lerp(strikeAt, impact, 0.35f), Vector3.Lerp(strikeAt, impact, 0.8f), follow);
+            focus = Vector3.Lerp(focus, meet, turn);
+            // 날아가는 동안 골망 쪽으로 당겨 보고, 고개를 돌리며 평소 화각으로 돌아온다.
+            float view = Mathf.Lerp(Mathf.Lerp(46f, 34f, follow), SettledView, turn);
+            Head(new Vector3(-9f, 1.72f, end * 16f), focus, Mathf.Lerp(4f, 7f, turn), 0, 0, view);
+        }
+
+        // 실점한 골키퍼는 공을 보고 준비하다가 반대쪽으로 몸을 날려 넘어진다.
+        void PoseBeatenKeeper(float t, float end, Vector3 strikeAt)
+        {
+            var figure = goalkeepers[end < 0 ? 0 : 1];
+            var at = new Vector3(0, 0, end * (OpenPlaySim.GoalZ - 1.5f));
+            var facing = new Vector3(strikeAt.x, 0, strikeAt.z) - at;
+            float dive = Mathf.Clamp01((t - StrikeTime - 0.15f) / 0.55f);
+            float drop = Mathf.SmoothStep(0, 1, (t - StrikeTime - 0.7f) / 0.4f);
+            figure.Reset();
+            figure.Place(at + new Vector3(1.1f * dive, -0.4f * drop, 0), facing);
+            if (dive > 0) figure.Dive(dive, -end);
+            else figure.Set(t);
         }
 
         public void LoadKickoff()
