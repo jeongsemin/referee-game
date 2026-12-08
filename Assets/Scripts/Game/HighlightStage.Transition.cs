@@ -83,23 +83,36 @@ namespace RefereeGame.Game
             Look(look);
             if (ArrivalSeconds <= 0 || time >= ArrivalSeconds) return;
 
-            float k = time / ArrivalSeconds;
-            float ease = Mathf.SmoothStep(0, 1, k);
+            RunIn(time, ArrivalSeconds);
+        }
+
+        // 기억한 자리에서 toAt의 자리로 선수·공·카메라를 옮긴다. 넘어져 있던 선수는 먼저 일어난다.
+        void RunIn(float time, float seconds)
+        {
+            float ease = Mathf.SmoothStep(0, 1, time / seconds);
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 if (!fromSpots[i].Has) continue;
                 var figure = openPlayers[i];
+                figure.Reset();
+                float rise = fromSpots[i].Rise;
+                if (time < rise)
+                {
+                    PoseRising(figure, fromSpots[i], time);
+                    continue;
+                }
+                float k = Mathf.Clamp01((time - rise) / (seconds - rise));
+                float moved = Mathf.SmoothStep(0, 1, k);
                 var from = fromSpots[i].At;
                 var path = toAt[i] - from;
                 path.y = 0;
                 float length = path.magnitude;
-                float speed = length * 6f * k * (1f - k) / ArrivalSeconds;
+                float speed = length * 6f * k * (1f - k) / (seconds - rise);
 
-                figure.Reset();
-                figure.Place(Vector3.Lerp(from, toAt[i], ease), path);
+                figure.Place(Vector3.Lerp(from, toAt[i], moved), path);
                 // 도착할 때쯤 장면에서 바라보던 방향으로 돌아선다.
-                figure.Root.localRotation = Quaternion.Slerp(figure.Root.localRotation, toFacing[i], Mathf.SmoothStep(0.7f, 1f, k));
-                if (speed > 0.6f) figure.Run(length * ease * OpenPlaySim.Effort(speed), speed);
+                figure.Root.localRotation = Quaternion.Slerp(figure.Root.localRotation, toFacing[i], Mathf.SmoothStep(0, 1, (k - 0.7f) / 0.3f));
+                if (speed > 0.6f) figure.Run(length * moved * OpenPlaySim.Effort(speed), speed);
                 else figure.Idle(time, Stance.Relaxed, 1f);
             }
 
@@ -107,6 +120,63 @@ namespace RefereeGame.Game
             ballAt.y = Mathf.Max(0.12f, ballAt.y);
             ball.localPosition = ballAt;
             BlendCamera(ease);
+        }
+
+        // ── 판정 장면·일반 진행 → 득점 장면 ──
+
+        readonly Spot[] fromKeepers = new Spot[2];
+
+        /// <summary>득점 장면을 부르기 전에 선수와 골키퍼의 자리를 기억해 둔다.</summary>
+        public void BeginGoal()
+        {
+            CaptureStart();
+            GoalEntrySeconds = 0;
+            bool shown = pitchEnds != null && pitchEnds.gameObject.activeSelf;
+            for (int i = 0; i < fromKeepers.Length; i++)
+                fromKeepers[i] = shown ? new Spot { Has = true, At = new Vector3(KeeperAt(i).x, 0, KeeperAt(i).z) } : new Spot();
+        }
+
+        /// <summary>슛 전에 선수들이 자리를 잡는 시간. 0이면 곧바로 슛 장면이다.</summary>
+        public float GoalEntrySeconds { get; private set; }
+
+        /// <summary>LoadGoal 뒤에 불러, 슛 장면의 첫 자리를 읽고 걸리는 시간을 정한다.</summary>
+        public void PrepareGoal(Side scorer)
+        {
+            GoalEntrySeconds = 0;
+            if (!hasFrom) return;
+            PoseShot(0, scorer);
+            float far = 0, rise = 0;
+            for (int i = 0; i < openPlayers.Length; i++)
+            {
+                var root = openPlayers[i].Root;
+                toAt[i] = root.localPosition;
+                toFacing[i] = root.localRotation;
+                if (!fromSpots[i].Has) continue;
+                far = Mathf.Max(far, Flat(fromSpots[i].At, toAt[i]));
+                rise = Mathf.Max(rise, fromSpots[i].Rise);
+            }
+            toBall = ball.localPosition;
+            // 반대편에서 오는 선수가 비현실적으로 빨라지지 않게 장면 진입보다 길게 잡을 수 있다.
+            GoalEntrySeconds = Mathf.Clamp(far / TransitionSpeed, 1.2f, 5f) + rise;
+        }
+
+        /// <summary>득점 장면 전체. 먼저 자리를 잡고(GoalEntrySeconds), 이어서 슛과 세리머니를 보여 준다.</summary>
+        public void PoseGoal(float t, Side scorer)
+        {
+            if (t >= GoalEntrySeconds)
+            {
+                PoseShot(t - GoalEntrySeconds, scorer);
+                return;
+            }
+            PoseShot(0, scorer);
+            RunIn(t, GoalEntrySeconds);
+            float ease = Mathf.SmoothStep(0, 1, t / GoalEntrySeconds);
+            for (int i = 0; i < goalkeepers.Length; i++)
+            {
+                if (!fromKeepers[i].Has) continue;
+                var root = goalkeepers[i].Root;
+                root.localPosition = Vector3.Lerp(fromKeepers[i].At, root.localPosition, ease);
+            }
         }
 
         // 카메라를 기억해 둔 자리에서 지금 계산된 자리로 섞는다 (ease 0 = 기억한 자리).

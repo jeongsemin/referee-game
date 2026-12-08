@@ -153,7 +153,7 @@ namespace RefereeGame.Game
         /// 9번 자리의 선수가 달려와 차고, 골키퍼는 반대로 몸을 날리며, 공이 골망을 흔든다.
         /// 그 뒤 득점한 팀은 모여 환호하고 실점한 팀은 제자리로 걸어간다.
         /// </summary>
-        public void PoseGoal(float t, Side scorer)
+        void PoseShot(float t, Side scorer)
         {
             float end = scorer == Side.Attack ? 1f : -1f;   // 득점한 팀이 공격하는 방향
             var strikeAt = new Vector3(2.75f, 0.12f, end * 19.75f);
