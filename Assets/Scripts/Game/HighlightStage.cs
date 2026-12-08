@@ -45,7 +45,7 @@ namespace RefereeGame.Game
             for (int i = 0; i < 4; i++)
                 others.Add(new PlayerFigure(root, i % 2 == 0 ? red : blue, i % 2 == 0 ? Color.white : Color.black, numbers[i]));
 
-            int[] redNumbers = { 2, 4, 5, 3, 6, 8 }, blueNumbers = { 2, 3, 11, 8, 7, 10 };
+            int[] redNumbers = { 2, 4, 5, 3, 6, 8 }, blueNumbers = { 9, 3, 11, 8, 7, 10 };
             for (int i = 0; i < 6; i++)
             {
                 redExtras[i] = new PlayerFigure(root, red, Color.white, redNumbers[i]);
