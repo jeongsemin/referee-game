@@ -102,6 +102,7 @@ static class CoreTests
                     if (s.CardsApply && s.CorrectCard == Card.Yellow && before > 0) { sawSecond = true; consistent &= card == Card.Red; }
                     session.Decide(s.CorrectCall, card);
                     if (s.CardsApply && card == Card.Yellow) yellowGiven[(int)s.Offender]++;
+                    if (s.CardsApply && card == Card.Red) yellowGiven[(int)s.Offender] = 0;   // 다음 선수는 새로 센다
                     session.Confirm();
                     session.Next();
                 }
@@ -109,6 +110,40 @@ static class CoreTests
             }
             Check(sawSecond, "경고 누적 상황이 실제로 나옴");
             Check(consistent, "경고 누적을 따라가면 계속 만점");
+        }
+
+        // 퇴장: 번호가 바뀌고, 카드는 선언한 내용(파울/시뮬레이션)의 선수에게 간다.
+        var off = new MatchSession(2, false, 5);
+        Check(off.NumberOf(Side.Defence) == 4 && off.NumberOf(Side.Attack) == 9, "처음 카드 대상 번호");
+        Action<Call, Card> give = (call, card) => { off.Decide(call, card); off.Confirm(); off.Next(); };
+        give(Call.Foul, Card.Yellow);
+        Check(off.SentOff(Side.Defence) == 0, "경고 한 번은 퇴장이 아님");
+        give(Call.Foul, Card.Yellow);
+        Check(off.SentOff(Side.Defence) == 1 && off.NumberOf(Side.Defence) == 10, "경고 두 번이면 퇴장하고 번호가 바뀜");
+        give(Call.Simulation, Card.Red);
+        Check(off.SentOff(Side.Attack) == 1 && off.SentOff(Side.Defence) == 1 && off.NumberOf(Side.Attack) == 8, "시뮬레이션 카드는 공격수에게");
+        for (int i = 0; i < 5; i++) give(Call.Foul, Card.Red);
+        Check(off.SentOff(Side.Defence) == 3, "교체할 선수가 있는 3명까지만 셈");
+
+        {
+            // 퇴장 뒤의 일반 진행: 빠진 선수는 멈춰 있고 공을 갖지 않는다.
+            var start = new float[OpenPlaySim.Count, 2];
+            for (int i = 0; i < OpenPlaySim.Count; i++) { start[i, 0] = i % 10 * 3 - 12; start[i, 1] = i < 10 ? -3 - i % 3 * 4 : 3 + i % 3 * 4; }
+            var short10 = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, 8);
+            var early = short10.At(2f);
+            short10.SendOff(early.Holder);
+            short10.SendOff(19);
+            int gone = early.Holder;
+            var parked = short10.At(3f);
+            bool away = true;
+            for (float t = 3f; t < 90f; t += 0.1f)
+            {
+                var f = short10.At(t);
+                away &= f.Holder != gone && f.Holder != 19 && f.Players[gone].Absent && f.Players[19].Absent
+                    && f.Players[19].X == parked.Players[19].X && f.Players[19].Speed == 0;
+            }
+            Check(away, "퇴장 선수는 공을 갖지도 움직이지도 않음");
+            Check(short10.At(2f).Players[gone].X == early.Players[gone].X, "퇴장 전 시각의 장면은 그대로");
         }
 
         var review = new MatchSession(0, false, 3);

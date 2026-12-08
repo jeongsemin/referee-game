@@ -17,7 +17,8 @@ namespace RefereeGame.Game
 
         readonly Transform root;
         readonly Camera camera;
-        readonly PlayerFigure attacker, defender, passer, support;
+        readonly PlayerFigure passer, support;
+        PlayerFigure attacker, defender;   // 퇴장당하면 같은 팀 다른 선수로 바뀐다
         readonly List<PlayerFigure> others = new List<PlayerFigure>();
         readonly Transform ball, goalArea;
         readonly PlayerFigure keeper;
@@ -156,11 +157,9 @@ namespace RefereeGame.Game
         public void LoadScene(Scenario next, int seed)
         {
             Load(next, seed);
-            if (bystanders == null)
-            {
-                bystanders = new PlayerFigure[12];
-                for (int i = 0; i < 6; i++) { bystanders[i * 2] = redExtras[i]; bystanders[i * 2 + 1] = blueExtras[i]; }
-            }
+            // 퇴장 교체로 구성이 바뀔 수 있어 장면마다 다시 모은다.
+            bystanders = new PlayerFigure[12];
+            for (int i = 0; i < 6; i++) { bystanders[i * 2] = redExtras[i]; bystanders[i * 2 + 1] = blueExtras[i]; }
             var random = new System.Random(seed * 31 + 7);
             for (int i = 0; i < bystanders.Length; i++)
             {

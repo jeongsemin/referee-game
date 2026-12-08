@@ -295,9 +295,9 @@ namespace RefereeGame.Game
             GUI.Box(new Rect(20, 14, 600, 96), GUIContent.none, box);
             var name = new GUIStyle(label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             Swatch(new Rect(36, 24, 14, 36), new Color(0.85f, 0.12f, 0.12f), Color.white);
-            GUI.Label(new Rect(56, 24, 220, 36), RedTeam, name);
+            GUI.Label(new Rect(56, 24, 220, 36), RedTeam + SentOffText(Side.Attack), name);
             GUI.Label(new Rect(276, 24, 90, 36), flow.Home + " : " + flow.Away, name);
-            GUI.Label(new Rect(366, 24, 220, 36), BlueTeam, name);
+            GUI.Label(new Rect(366, 24, 220, 36), BlueTeam + SentOffText(Side.Defence), name);
             Swatch(new Rect(590, 24, 14, 36), new Color(0.12f, 0.28f, 0.85f), Color.black);
 
             // 장면 안에서 흐른 시간만큼 초가 올라가고, 다시 보기에서는 함께 되감긴다.
@@ -307,6 +307,12 @@ namespace RefereeGame.Game
             if (phase != Phase.Flow) time = (flow.Half == 1 ? "전반 " : "후반 ") + match.Current.Minute.ToString("00") + ":" + ((int)elapsed).ToString("00");
             if (phase == Phase.Watching && replaying) time += "  (다시 보기)";
             GUI.Label(new Rect(36, 66, 568, 36), time, name);
+        }
+
+        string SentOffText(Side side)
+        {
+            int count = match.SentOff(side);
+            return count > 0 ? " (퇴장 " + count + ")" : "";
         }
 
         // 위는 상의 색, 아래는 하의 색
@@ -422,7 +428,8 @@ namespace RefereeGame.Game
         {
             int yellows = match.YellowsNow;
             if (yellows <= 0) return "";
-            string who = match.Current.Offender == Side.Attack ? RedTeam + " 9번" : BlueTeam + " 4번";
+            var side = match.Current.Offender;
+            string who = TeamName(side) + " " + match.NumberOf(side) + "번";
             return "\n(기록: " + who + " 선수는 이미 경고 " + yellows + "회)";
         }
 
@@ -554,7 +561,11 @@ namespace RefereeGame.Game
                         + (v.Changed ? "\n      (번복 전 " + CallName(v.OriginalCall) + " / " + CardName(v.OriginalCard) + ")" : ""), label);
                 }
                 GUILayout.EndScrollView();
-                if (Button("메뉴로")) phase = Phase.Menu;
+                if (Button("메뉴로"))
+                {
+                    stage.SetSentOff(0, 0);
+                    phase = Phase.Menu;
+                }
             });
         }
 

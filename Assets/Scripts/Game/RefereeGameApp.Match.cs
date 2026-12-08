@@ -19,6 +19,7 @@ namespace RefereeGame.Game
             flow = new MatchFlow(match, seed);
             openTime = 0;
             cheerUntil = 0;
+            stage.SetSentOff(0, 0);
             stage.LoadIntro();
             stage.PoseIntro(0);
             hands.Show(Gesture.None);
@@ -30,6 +31,7 @@ namespace RefereeGame.Game
         void ShowField()
         {
             stage.BeginReturn();
+            ApplySendOffs();
             stage.LoadOpenPlay();
             stage.PoseOpenPlay(openTime);
             hands.Show(Gesture.None);
@@ -180,9 +182,15 @@ namespace RefereeGame.Game
             hands.Show(call == Restart.Corner ? Gesture.ArmUp : Gesture.PointFoul);
         }
 
+        void ApplySendOffs()
+        {
+            stage.SetSentOff(match.SentOff(Side.Attack), match.SentOff(Side.Defence));
+        }
+
         void ShowGoal()
         {
             sceneTime = 0;
+            ApplySendOffs();
             stage.LoadGoal();
             stage.PoseGoal(0, flow.Scorer);
             hands.Show(Gesture.None);
@@ -283,6 +291,7 @@ namespace RefereeGame.Game
             for (int i = 0; i < OpenPlaySim.Count; i++)
             {
                 var p = frame.Players[i];
+                if (p.Absent) continue;
                 var at = OnMap(field, p.X, p.Z);
                 Dot(new Rect(at.x - 3, at.y - 3, 7, 7), i < Tactic.Size ? new Color(1f, 0.25f, 0.2f) : new Color(0.35f, 0.6f, 1f));
             }

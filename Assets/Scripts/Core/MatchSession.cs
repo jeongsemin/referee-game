@@ -22,6 +22,8 @@ namespace RefereeGame.Core
         /// <summary>이 판정을 내릴 때 해당 선수가 이미 받은 경고 수.</summary>
         public int PriorYellows;
         public Card CorrectCard { get { return Scenario.CardFor(PriorYellows); } }
+        /// <summary>카드를 받은 쪽. 시뮬레이션 선언이면 공격수, 그 밖에는 수비수다.</summary>
+        public Side Booked { get { return Call == Call.Simulation ? Side.Attack : Side.Defence; } }
         public bool CardCorrect { get { return Card == CorrectCard; } }
     }
 
@@ -84,20 +86,47 @@ namespace RefereeGame.Core
             return Pending;
         }
 
-        /// <summary>지금 장면의 선수가 앞서 내가 준 경고 수. 같은 선수는 항상 같은 번호다.</summary>
+        /// <summary>카드 대상 선수의 번호. 앞의 선수가 퇴장당하면 다음 번호가 그 역할을 맡는다.</summary>
+        static readonly int[] AttackerNumbers = { 9, 8, 6, 3 }, DefenderNumbers = { 4, 10, 8, 7 };
+
+        public int NumberOf(Side side)
+        {
+            return (side == Side.Attack ? AttackerNumbers : DefenderNumbers)[SentOff(side)];
+        }
+
+        /// <summary>내가 퇴장시킨 인원. 바꿔 세울 선수가 있는 3명까지만 센다.</summary>
+        public int SentOff(Side side)
+        {
+            int yellows, sentOff;
+            Tally(side, out yellows, out sentOff);
+            return sentOff;
+        }
+
+        /// <summary>지금 장면의 선수가 앞서 내가 준 경고 수.</summary>
         public int YellowsNow
         {
             get
             {
-                var now = Current;
-                int count = 0;
-                if (!now.CardsApply) return 0;
-                foreach (var v in Verdicts)
-                    if (v.Scenario.CardsApply && v.Scenario.Offender == now.Offender && v.Card == Card.Yellow) count++;
-                return count;
+                if (!Current.CardsApply) return 0;
+                int yellows, sentOff;
+                Tally(Current.Offender, out yellows, out sentOff);
+                return yellows;
             }
         }
 
+        // 퇴장 카드를 받거나 경고가 두 번 쌓이면 그 선수는 나가고, 다음 선수의 경고는 0부터 센다.
+        void Tally(Side side, out int yellows, out int sentOff)
+        {
+            yellows = 0;
+            sentOff = 0;
+            foreach (var v in Verdicts)
+            {
+                if (v.Card == Card.None || v.Booked != side) continue;
+                if (v.Card == Card.Yellow && ++yellows < 2) continue;
+                yellows = 0;
+                sentOff = Math.Min(sentOff + 1, DefenderNumbers.Length - 1);
+            }
+        }
         /// <summary>경고 누적까지 따진 지금 장면의 정답 카드.</summary>
         public Card CorrectCardNow { get { return Current.CardFor(YellowsNow); } }
 

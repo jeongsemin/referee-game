@@ -31,7 +31,7 @@ namespace RefereeGame.Game
                 var root = openPlayers[i].Root;
                 var at = root.localPosition;
                 at.y = 0;
-                fromSpots[i] = new Spot { Has = root.gameObject.activeInHierarchy, At = at, Facing = root.localRotation };
+                fromSpots[i] = new Spot { Has = root.gameObject.activeInHierarchy && !IsSentOff(openPlayers[i]), At = at, Facing = root.localRotation };
             }
             fromBall = ball.localPosition;
             fromCameraAt = camera.transform.position;

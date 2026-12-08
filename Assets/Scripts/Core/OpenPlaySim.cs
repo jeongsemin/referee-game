@@ -10,6 +10,7 @@ namespace RefereeGame.Core
         public float Stride;
         /// <summary>차는 동작의 진행(0~1). 0.45가 공을 맞히는 순간, 0이면 차지 않는다.</summary>
         public float Kick;
+        public bool Absent;     // 퇴장당해 경기에 없음
         public float Speed { get { return (float)Math.Sqrt(VelocityX * VelocityX + VelocityZ * VelocityZ); } }
     }
 
@@ -46,6 +47,10 @@ namespace RefereeGame.Core
         int pass;               // 이번 공격에서 몇 번째 패스인가
         float held, flight, flightTime, fromX, fromZ, sinceTurnover = 100f, sinceKick = 100f;
         int kicker = -1;
+        readonly bool[] absent = new bool[Count];
+
+        /// <summary>선수를 퇴장시킨다. 이미 계산한 시각은 그대로이고 이후부터 한 명이 빠진다.</summary>
+        public void SendOff(int player) { absent[player] = true; }
 
         static Side TeamOf(int player) { return player < Tactic.Size ? Side.Attack : Side.Defence; }
         static Role RoleOf(int player) { return Tactic.Of(TeamOf(player)).Roles[player % Tactic.Size]; }
@@ -100,6 +105,17 @@ namespace RefereeGame.Core
             sinceTurnover += Step;
             sinceKick += Step;
 
+            // 공을 가졌거나 받을 선수가 퇴장당했으면 가장 가까운 동료가 잡는다.
+            if (absent[now.Holder])
+            {
+                int heir = Nearest(now.Players, now.Holder < Tactic.Size ? 0 : Tactic.Size, now.Holder);
+                now = new PlayFrame { Players = now.Players, Holder = heir, BallX = now.BallX, BallZ = now.BallZ,
+                    RefereeX = now.RefereeX, RefereeZ = now.RefereeZ, RefereeStride = now.RefereeStride };
+                next.Holder = heir;
+                next.InFlight = false;
+                held = 0;
+            }
+
             var side = TeamOf(now.Holder);
             var tactic = tactics[(int)side];
 
@@ -152,16 +168,27 @@ namespace RefereeGame.Core
             {
                 pass = 0;
                 sinceTurnover = 0;
-                int other = Tactic.Size - team, nearest = other;
-                var last = frames[frames.Count - 1].Players;
-                for (int j = other; j < other + Tactic.Size; j++)
-                    if (Square(last[j].X - last[holder].X, last[j].Z - last[holder].Z) < Square(last[nearest].X - last[holder].X, last[nearest].Z - last[holder].Z))
-                        nearest = j;
-                return nearest;
+                return Nearest(frames[frames.Count - 1].Players, Tactic.Size - team, holder);
             }
             int receiver = team + passes[pass++];
             if (receiver == holder) receiver = team + passes[pass % passes.Length];
-            return receiver;
+            // 퇴장당한 선수의 차례는 건너뛴다.
+            return absent[receiver] ? Receiver(holder) : receiver;
+        }
+
+        // team(첫 번호)에서 of에게 가장 가까운, 경기에 남아 있는 다른 선수
+        int Nearest(PlayerState[] players, int team, int of)
+        {
+            int nearest = -1;
+            float best = float.MaxValue;
+            for (int j = team; j < team + Tactic.Size; j++)
+            {
+                float d = Square(players[j].X - players[of].X, players[j].Z - players[of].Z);
+                if (j == of || absent[j] || d >= best) continue;
+                best = d;
+                nearest = j;
+            }
+            return nearest;
         }
 
         static float Square(float x, float z) { return x * x + z * z; }
@@ -181,6 +208,13 @@ namespace RefereeGame.Core
         void Move(int i, PlayFrame now, PlayFrame next)
         {
             var p = now.Players[i];
+            if (absent[i])
+            {
+                p.VelocityX = p.VelocityZ = p.Kick = 0;
+                p.Absent = true;
+                next.Players[i] = p;
+                return;
+            }
             var side = TeamOf(i);
             var tactic = tactics[(int)side];
             int slot = i % Tactic.Size;
@@ -257,7 +291,7 @@ namespace RefereeGame.Core
             float newX = p.X + q.VelocityX * Step, newZ = p.Z + q.VelocityZ * Step;
             // 서로 겹치지 않게 밀어 내고, 심판 앞은 비워 둔다.
             for (int j = 0; j < Count; j++)
-                if (j != i) Push(ref newX, ref newZ, now.Players[j].X, now.Players[j].Z, 1.1f, 0.03f);
+                if (j != i && !absent[j]) Push(ref newX, ref newZ, now.Players[j].X, now.Players[j].Z, 1.1f, 0.03f);
             Push(ref newX, ref newZ, now.RefereeX, now.RefereeZ, RefereeSpace, 0.15f);
             q.X = Clamp(newX, MinX, MaxX);
             q.Z = Clamp(newZ, -MaxZ, MaxZ);
@@ -285,7 +319,7 @@ namespace RefereeGame.Core
             int team = i < Tactic.Size ? 0 : Tactic.Size, closer = 0;
             float mine = Distance(now, i);
             for (int j = team; j < team + Tactic.Size; j++)
-                if (j != i && Distance(now, j) < mine) closer++;
+                if (j != i && !absent[j] && Distance(now, j) < mine) closer++;
             return closer < tactic.Pressers;
         }
 

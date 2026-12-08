@@ -46,6 +46,7 @@ namespace RefereeGame.Game
                 start[i, 1] = spot.z;
             }
             openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, Kicker);
+            ApplyAbsences();
         }
 
         public void PoseOpenPlay(float t)
