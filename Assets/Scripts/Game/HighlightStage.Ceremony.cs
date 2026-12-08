@@ -43,6 +43,7 @@ namespace RefereeGame.Game
 
         void HideCeremony()
         {
+            HideKeepers();
             if (centreMarks != null) centreMarks.gameObject.SetActive(false);
             if (coin != null) coin.gameObject.SetActive(false);
             if (sideLine != null) sideLine.gameObject.SetActive(false);
@@ -89,6 +90,7 @@ namespace RefereeGame.Game
                 // 줄을 설 때는 대부분 뒷짐을 지고, 몇 명은 편하게 선다.
                 openPlayers[i].Idle(t, i % 4 == 2 ? Stance.Relaxed : Stance.HandsBack, 1f);
             }
+            PoseKeepersWaiting(t);
             Head(IntroEye, new Vector3(1.5f, 0, 0), 5f, 0, 0, SettledView);
         }
 
@@ -158,6 +160,7 @@ namespace RefereeGame.Game
                     else figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((t - 2f * Pace(i)) / 0.6f));
                 }
             }
+            PoseKeepersWaiting(t);
             Head(new Vector3(-12f, 1.72f, end * 3f), meet, 7f, 0, 0, SettledView);
         }
 
@@ -210,6 +213,7 @@ namespace RefereeGame.Game
                     else figure.WarmUp(t - WalkTime * Pace(i), i);
                 }
             }
+            PoseKeepersWaiting(t);
             // 중앙선 옆에서 양 진영을 함께 본다.
             Head(new Vector3(-15.5f, 2.2f, 0), Vector3.zero, 8f, 0, 0, SettledView);
         }

@@ -34,6 +34,8 @@ namespace RefereeGame.Core
         public const float Step = 0.05f;
         public const float MinX = -18f, MaxX = 21f, MaxZ = 28f;
         public const float RefereeSpace = 3.5f;
+        /// <summary>양쪽 골라인의 z. 홈 골은 -GoalZ, 원정 골은 +GoalZ다.</summary>
+        public const float GoalZ = 31f;
         const float KickLength = 0.5f;
 
         // Role 순서: 풀백, 센터백, 미드필더, 윙, 공격수
@@ -97,6 +99,26 @@ namespace RefereeGame.Core
                 result.Players[i] = p;
             }
             return result;
+        }
+
+        /// <summary>
+        /// 골키퍼 자리. 필드 플레이어 20명과 달리 공만 보고 정한다: 공 쪽으로 좌우를 맞추고,
+        /// 공이 멀수록 골라인에서 앞으로 나온다. 패스에 휙 끌려가지 않게 최근 공 위치를 평균한다.
+        /// </summary>
+        public void Keeper(Side side, float t, out float x, out float z)
+        {
+            const int samples = 8;
+            float ballX = 0, ballZ = 0;
+            for (int i = 0; i < samples; i++)
+            {
+                var past = At(Math.Max(0, t - i * 0.15f));
+                ballX += past.BallX / samples;
+                ballZ += past.BallZ / samples;
+            }
+            float forward = side == Side.Attack ? 1f : -1f;
+            float goal = -forward * GoalZ;
+            x = Clamp(ballX * 0.2f, -3f, 3f);
+            z = goal + forward * Clamp((Math.Abs(ballZ - goal) - 10f) * 0.14f, 0.8f, 5f);
         }
 
         PlayFrame Next(PlayFrame now)

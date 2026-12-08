@@ -146,6 +146,31 @@ static class CoreTests
             Check(short10.At(2f).Players[gone].X == early.Players[gone].X, "퇴장 전 시각의 장면은 그대로");
         }
 
+        {
+            // 골키퍼: 자기 골문 앞에 머물며 부드럽게 움직인다.
+            var start = new float[OpenPlaySim.Count, 2];
+            for (int i = 0; i < OpenPlaySim.Count; i++) { start[i, 0] = i % 10 * 3 - 12; start[i, 1] = i < 10 ? -3 - i % 3 * 4 : 3 + i % 3 * 4; }
+            var play = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, 8);
+            bool inGoal = true, gentle = true, stepped = false;
+            foreach (var side in new[] { Side.Attack, Side.Defence })
+            {
+                float sign = side == Side.Attack ? -1f : 1f, lastX = 0, lastZ = 0, firstZ = 0;
+                for (int step = 0; step < 1800; step++)
+                {
+                    float x, z;
+                    play.Keeper(side, step * 0.05f, out x, out z);
+                    inGoal &= Math.Abs(x) <= 3f && z * sign <= OpenPlaySim.GoalZ - 0.8f + 0.01f && z * sign >= OpenPlaySim.GoalZ - 5.01f;
+                    if (step > 0) gentle &= Math.Abs(x - lastX) < 0.4f && Math.Abs(z - lastZ) < 0.4f;
+                    else firstZ = z;
+                    stepped |= Math.Abs(z - firstZ) > 1f;
+                    lastX = x;
+                    lastZ = z;
+                }
+            }
+            Check(inGoal, "골키퍼는 자기 골문 앞에 머묾");
+            Check(gentle && stepped, "골키퍼는 공에 따라 부드럽게 움직임");
+        }
+
         var review = new MatchSession(0, false, 3);
         var truth = review.Current.CorrectCall;
         var mistake = truth == Call.PlayOn ? Call.Foul : Call.PlayOn;

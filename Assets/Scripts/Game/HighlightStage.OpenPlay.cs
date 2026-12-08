@@ -114,6 +114,8 @@ namespace RefereeGame.Game
                 if (state.Kick > 0) figure.Kick(state.Kick);
             }
 
+            PoseKeepers(t, ballAt);
+
             // 심판은 공의 흐름을 따라 뛴다.
             var follow = Vector3.zero;
             const int samples = 10;

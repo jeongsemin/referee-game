@@ -97,6 +97,7 @@ namespace RefereeGame.Game
         public void PoseRunCompare(float time, float speed)
         {
             ShowOnly(attacker, defender);
+            HideKeepers();
             goalArea.gameObject.SetActive(false);
             ball.gameObject.SetActive(false);
 

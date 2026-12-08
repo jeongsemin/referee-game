@@ -295,6 +295,12 @@ namespace RefereeGame.Game
                 var at = OnMap(field, p.X, p.Z);
                 Dot(new Rect(at.x - 3, at.y - 3, 7, 7), i < Tactic.Size ? new Color(1f, 0.25f, 0.2f) : new Color(0.35f, 0.6f, 1f));
             }
+            for (int i = 0; i < 2; i++)
+            {
+                var spot = stage.KeeperAt(i);
+                var at = OnMap(field, spot.x, spot.z);
+                Dot(new Rect(at.x - 3, at.y - 3, 7, 7), i == 0 ? new Color(0.9f, 0.85f, 0.1f) : new Color(0.2f, 0.85f, 0.4f));
+            }
             var ballAt = OnMap(field, frame.BallX, frame.BallZ);
             Dot(new Rect(ballAt.x - 2, ballAt.y - 2, 5, 5), Color.white);
             GUI.color = keep;
@@ -304,7 +310,7 @@ namespace RefereeGame.Game
 
         static Vector2 OnMap(Rect field, float x, float z)
         {
-            return new Vector2(Mathf.Lerp(field.xMax, field.x, Mathf.InverseLerp(-OpenPlaySim.MaxZ, OpenPlaySim.MaxZ, z)),
+            return new Vector2(Mathf.Lerp(field.xMax, field.x, Mathf.InverseLerp(-OpenPlaySim.GoalZ, OpenPlaySim.GoalZ, z)),
                                Mathf.Lerp(field.yMax, field.y, Mathf.InverseLerp(OpenPlaySim.MinX, OpenPlaySim.MaxX, x)));
         }
 
