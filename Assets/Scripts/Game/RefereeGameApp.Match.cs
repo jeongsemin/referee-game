@@ -20,6 +20,7 @@ namespace RefereeGame.Game
             openTime = 0;
             cheerUntil = 0;
             stage.SetSentOff(0, 0);
+            restarting = false;
             stage.LoadIntro();
             stage.PoseIntro(0);
             hands.Show(Gesture.None);
@@ -54,7 +55,17 @@ namespace RefereeGame.Game
                 Cheer(Side.Attack);
             }
             int home = flow.Home, away = flow.Away;
-            if (flow.Stage == Stage.OpenPlay)
+            if (restarting)
+            {
+                // 던지거나 차는 모습이 끝난 뒤에 일반 진행의 시계가 다시 흐른다.
+                stage.PoseRestart(sceneTime);
+                if (sceneTime >= stage.RestartSeconds)
+                {
+                    restarting = false;
+                    ShowField();
+                }
+            }
+            else if (flow.Stage == Stage.OpenPlay)
             {
                 openTime += Time.deltaTime;
                 flow.Tick(Time.deltaTime);
@@ -184,9 +195,22 @@ namespace RefereeGame.Game
 
         void Judge(Restart call)
         {
+            var situation = flow.Out;
             flow.JudgeOut(call);
-            ShowField();
+            ShowRestart(call, situation);
             hands.Show(call == Restart.Corner ? Gesture.ArmUp : Gesture.PointFoul);
+        }
+
+        bool restarting;   // 아웃 판정 뒤 스로인·코너킥·골킥을 보여 주는 중
+
+        void ShowRestart(Restart call, OutOfPlay situation)
+        {
+            restarting = true;
+            sceneTime = 0;
+            ApplySendOffs();
+            stage.LoadRestart(call, situation, openTime);
+            stage.PoseRestart(0);
+            phase = Phase.Flow;
         }
 
         void ApplySendOffs()
@@ -302,6 +326,11 @@ namespace RefereeGame.Game
                     break;
 
                 case Stage.OpenPlay:
+                    if (restarting)
+                    {
+                        Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(flow.Event, label));
+                        break;
+                    }
                     DrawMap();
                     Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(flow.Event ?? "경기 진행 중", label));
                     // 스트리머 모드에서만 일반 진행을 건너뛸 수 있다.

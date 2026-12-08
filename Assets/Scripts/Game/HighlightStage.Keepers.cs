@@ -51,6 +51,13 @@ namespace RefereeGame.Game
             foreach (float x in new[] { -3.66f, 3.66f })
                 Shapes.Make(PrimitiveType.Cube, pitchEnds, new Vector3(x, 1.22f, line), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
             Shapes.Make(PrimitiveType.Cube, pitchEnds, new Vector3(0, 2.44f, line), new Vector3(7.44f, 0.12f, 0.12f), Color.white);
+            // 이쪽 절반의 터치라인과 코너 깃발
+            foreach (float x in new[] { -TouchX, TouchX })
+            {
+                Line(pitchEnds, new Vector3(x, 0, line / 2f), new Vector3(0.12f, 0.02f, OpenPlaySim.GoalZ));
+                Shapes.Make(PrimitiveType.Cylinder, pitchEnds, new Vector3(x, 0.75f, line), new Vector3(0.05f, 0.75f, 0.05f), Color.white);
+                Shapes.Make(PrimitiveType.Cube, pitchEnds, new Vector3(x - Mathf.Sign(x) * 0.17f, 1.35f, line), new Vector3(0.3f, 0.2f, 0.02f), Color.yellow);
+            }
             endNets[end < 0 ? 0 : 1] = Net(pitchEnds, new Vector3(0, 0, line), Vector3.right, Vector3.forward * end);
         }
 

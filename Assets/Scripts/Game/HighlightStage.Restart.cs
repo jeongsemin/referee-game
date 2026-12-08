@@ -1,0 +1,239 @@
+using RefereeGame.Core;
+using UnityEngine;
+
+namespace RefereeGame.Game
+{
+    /// <summary>
+    /// 아웃 판정 뒤의 재개: 스로인, 코너킥, 골킥. 심판이 선언한 대로(틀렸어도) 보여 준다.
+    /// 공에 관여하는 몇 명만 자리를 잡고, 나머지는 일반 진행의 자리에서 천천히 따라간다.
+    /// 끝나면 BeginReturn으로 일반 진행에 이어진다.
+    /// </summary>
+    public sealed partial class HighlightStage
+    {
+        public const float TouchX = 30f;
+        const float RestartSet = 1f, RestartAct = 1.6f;
+
+        // 관여하는 선수의 자리 번호(팀 안). 퇴장자가 비우는 자리는 쓰지 않는다. 첫 번째가 던지거나 차는 선수다.
+        static readonly int[] HomeKeys = { 9, 8, 6, 7, 2 }, AwayKeys = { 8, 5, 3, 4, 2 };
+
+        Restart restartCall;
+        Side restartTeam;
+        float restartEnd, restartSide, restartAlong;   // 골라인 방향(±1), 왼·오른쪽(±1), 스로인 위치(z)
+        float restartFrom;                              // 일반 진행의 시각
+
+        public float RestartSeconds { get; private set; }
+
+        public void LoadRestart(Restart call, OutOfPlay situation, float openTime)
+        {
+            LoadOpenPlay();
+            ShowCentreMarks();
+            if (openPlay == null) StartOpenPlay();
+            restartCall = call;
+            restartTeam = situation.TeamFor(call);
+            restartFrom = openTime;
+            // 홍룡은 -z 골을, 청해는 +z 골을 지킨다.
+            restartEnd = situation.Defending == Side.Attack ? -1f : 1f;
+            restartSide = situation.Kicker == Side.Attack ? 1f : -1f;
+            restartAlong = Mathf.Clamp(openPlay.At(openTime).BallZ, -20f, 20f);
+            RestartSeconds = RestartAct + Flight + 1f;
+        }
+
+        // 던지거나 찬 공이 날아가는 시간
+        float Flight { get { return restartCall == Restart.Corner ? 1.4f : restartCall == Restart.GoalKick ? 1.8f : 0.8f; } }
+
+        public void PoseRestart(float t)
+        {
+            var frame = openPlay.At(restartFrom);
+            bool goalKick = restartCall == Restart.GoalKick;
+            bool corner = restartCall == Restart.Corner;
+            float dir = restartTeam == Side.Attack ? 1f : -1f;   // 공을 가진 팀의 공격 방향
+            var inward = new Vector3(-restartSide, 0, 0);
+
+            // 공이 놓이는 곳과 떨어지는 곳
+            Vector3 from, to;
+            if (corner)
+            {
+                from = new Vector3(restartSide * (TouchX - 0.3f), 0.12f, restartEnd * (OpenPlaySim.GoalZ - 0.3f));
+                to = new Vector3(restartSide * 2.6f, 2.45f, restartEnd * 22.7f);   // 뛰어오른 선수의 머리 위
+            }
+            else if (goalKick)
+            {
+                from = new Vector3(restartSide * 3f, 0.12f, restartEnd * (OpenPlaySim.GoalZ - 5.5f));
+                to = new Vector3(-restartSide * 6f, 0.12f, restartEnd * 1f);
+            }
+            else
+            {
+                from = new Vector3(restartSide * (TouchX + 0.2f), 0.12f, restartAlong);
+                to = new Vector3(restartSide * (TouchX - 7f), 0.12f, restartAlong + dir * 2f);
+            }
+            var heading = to - from;
+            heading.y = 0;
+            heading.Normalize();
+
+            float settle = Mathf.SmoothStep(0, 1, t / RestartSet);
+            float fly = Mathf.Clamp01((t - RestartAct) / Flight);
+            float after = t - RestartAct - Flight;
+
+            for (int i = 0; i < openPlayers.Length; i++)
+            {
+                var figure = openPlayers[i];
+                var state = frame.Players[i];
+                var at = new Vector3(state.X, 0, state.Z);
+                // 골킥 때 상대는 페널티 지역 밖에 선다.
+                bool opponent = (i < Size ? Side.Attack : Side.Defence) != restartTeam;
+                float edge = OpenPlaySim.GoalZ - BoxDepth - 0.5f;
+                if (goalKick && opponent && at.z * restartEnd > edge) at.z = restartEnd * edge;
+
+                int key = System.Array.IndexOf(i < Size ? HomeKeys : AwayKeys, i % Size);
+                Vector3 spot;
+                if (key >= 0 && KeySpot(key, opponent, from, to, inward, dir, out spot))
+                {
+                    var start = spot + new Vector3(-heading.x, 0, -heading.z) * 2.5f;
+                    figure.Reset();
+                    figure.Place(Vector3.Lerp(start, spot, settle), spot - start);
+                    if (settle < 1f) figure.Run(2.5f * settle, 2.5f);
+                    else
+                    {
+                        var look = ball.localPosition - spot;
+                        figure.Place(spot, look);
+                        figure.Ready(t + i);
+                        // 코너킥: 공이 닿을 때 첫 짝이 뛰어오른다.
+                        if (corner && key == 1)
+                            figure.Root.localPosition += Vector3.up * 0.45f * Mathf.Clamp01(1f - Mathf.Abs(t - RestartAct - Flight) / 0.35f);
+                    }
+                    continue;
+                }
+
+                // 나머지는 공이 갈 곳으로 조금씩 옮긴다.
+                var drift = new Vector3(to.x - at.x, 0, to.z - at.z) * 0.1f;
+                if (goalKick) drift *= 0.3f;
+                float k = Mathf.Clamp01(t / RestartSeconds);
+                figure.Reset();
+                figure.Place(at + drift * k, drift);
+                float pace = drift.magnitude / RestartSeconds;
+                if (pace > 0.6f) figure.Run(drift.magnitude * k, pace);
+                else
+                {
+                    figure.Place(at + drift * k, new Vector3(from.x, 0, from.z) - at);
+                    figure.Idle(t + i * 0.4f, Stance.Relaxed, 1f);
+                }
+            }
+
+            PoseKeepersWaiting(t);
+            PoseTaker(t, from, to, heading, corner, goalKick);
+
+            var ballAt = Vector3.Lerp(from, to, fly);
+            if (corner) ballAt.y += 4f * 4f * fly * (1f - fly) * 0.5f;
+            else if (goalKick) ballAt.y += 7f * 4f * fly * (1f - fly) * 0.5f;
+            else
+            {
+                // 던진 공은 머리 위에서 받는 선수의 발 앞으로 떨어진다.
+                ballAt = Vector3.Lerp(new Vector3(from.x, 2.1f, from.z), to, fly);
+                ballAt.y += 1.2f * fly * (1f - fly);
+            }
+            if (corner && after > 0)
+            {
+                // 수비수가 머리로 걷어 낸다.
+                float clear = Mathf.Clamp01(after / 0.9f);
+                ballAt = Vector3.Lerp(to, new Vector3(restartSide * 1f, 0.12f, restartEnd * 15f), clear);
+                ballAt.y += 6f * clear * (1f - clear);
+            }
+            if (t >= RestartAct || goalKick || corner) ball.localPosition = t < RestartAct ? from : ballAt;
+
+            // 심판의 자리
+            Vector3 eye, focus;
+            if (corner)
+            {
+                eye = new Vector3(restartSide * 16f, 1.9f, restartEnd * 15f);
+                focus = Vector3.Lerp(from, to, Mathf.SmoothStep(0, 1, fly * 1.2f));
+                focus = Vector3.Lerp(focus, new Vector3(restartSide * 4f, 0, restartEnd * 25f), 0.35f);
+            }
+            else if (goalKick)
+            {
+                eye = new Vector3(-restartSide * 12f, 1.9f, restartEnd * 12f);
+                focus = Vector3.Lerp(from, to, Mathf.SmoothStep(0, 1, fly));
+            }
+            else
+            {
+                eye = new Vector3(restartSide * (TouchX - 9f), 1.9f, restartAlong - dir * 7f);
+                focus = new Vector3(restartSide * (TouchX - 2.5f), 0, restartAlong + dir * 0.5f);
+            }
+            Head(eye, focus, corner || goalKick ? 4f : 8f, 0, 0, 54f);
+        }
+
+        // 관여하는 선수의 자리. key 0은 던지거나 차는 선수라 따로 다룬다.
+        bool KeySpot(int key, bool opponent, Vector3 from, Vector3 to, Vector3 inward, float dir, out Vector3 spot)
+        {
+            spot = Vector3.zero;
+            if (restartCall == Restart.Corner)
+            {
+                if (key == 0 && !opponent) return false;
+                // 문전에서 공격과 수비가 짝을 지어 선다. 첫 짝이 머리로 다툰다.
+                var place = new[]
+                {
+                    new Vector2(2.1f, 23f), new Vector2(2.3f, 22.7f), new Vector2(-2.5f, 24f), new Vector2(4.5f, 21f), new Vector2(-1f, 20f),
+                }[key];
+                spot = new Vector3(restartSide * place.x, 0, restartEnd * place.y);
+                if (opponent) spot += new Vector3(-restartSide * 0.7f, 0, restartEnd * 0.8f);
+                return true;
+            }
+            if (restartCall == Restart.GoalKick)
+            {
+                // 골키퍼가 차므로 첫 선수도 앞에서 기다린다. 첫 짝이 떨어지는 공을 받는다.
+                var offset = new[]
+                {
+                    new Vector2(0f, 0f), new Vector2(7f, 3f), new Vector2(-6f, 2f), new Vector2(3f, -6f), new Vector2(-4f, -5f),
+                }[key];
+                spot = new Vector3(to.x + offset.x, 0, to.z + restartEnd * offset.y);
+                if (opponent) spot += new Vector3(1f, 0, -restartEnd * 1.2f);
+                return true;
+            }
+            if (key == 0 && !opponent) return false;
+            if (key > 2) return false;
+            var p = new Vector3(from.x, 0, from.z);
+            var near = key == 1 ? inward * 7.4f + Vector3.forward * dir * 2f : key == 2 ? inward * 5f - Vector3.forward * dir * 5f
+                : inward * 11f + Vector3.forward * dir * 6f;
+            spot = p + near;
+            if (opponent) spot += inward * -1.1f + Vector3.forward * dir * 1.1f;
+            return true;
+        }
+
+        void PoseTaker(float t, Vector3 from, Vector3 to, Vector3 heading, bool corner, bool goalKick)
+        {
+            var ground = new Vector3(from.x, 0, from.z);
+            bool thrown = !corner && !goalKick;
+            PlayerFigure taker;
+            if (goalKick)
+            {
+                taker = goalkeepers[restartTeam == Side.Attack ? 0 : 1];
+                taker.Reset();
+            }
+            else
+            {
+                int team = restartTeam == Side.Attack ? 0 : Size;
+                taker = openPlayers[team + (restartTeam == Side.Attack ? HomeKeys : AwayKeys)[0]];
+                taker.Reset();
+            }
+
+            if (thrown)
+            {
+                // 라인 밖에서 두 손으로 머리 뒤로 넘겼다가 던진다.
+                var stand = ground - heading * 0.1f;
+                taker.Place(stand, heading);
+                taker.Idle(t, Stance.Relaxed, 1f);
+                float swing = Mathf.Clamp01((t - (RestartAct - 0.9f)) / 1.2f);
+                taker.ThrowIn(swing);
+                if (t < RestartAct) ball.position = taker.Hands;
+                return;
+            }
+
+            var strikeFrom = ground - heading * 0.55f - Vector3.Cross(Vector3.up, heading) * 0.12f;
+            var back = strikeFrom - heading * 2.5f;
+            float run = Mathf.Clamp01((t - (RestartAct - 0.7f)) / 0.7f);
+            taker.Place(Vector3.Lerp(back, strikeFrom, run), heading);
+            if (run > 0 && run < 1) taker.Run(2.5f * run, 3.5f);
+            else if (run <= 0) taker.Idle(t, Stance.HandsOnHips, 1f);
+            taker.Kick((t - (RestartAct - 0.36f)) / 0.8f);
+        }
+    }
+}

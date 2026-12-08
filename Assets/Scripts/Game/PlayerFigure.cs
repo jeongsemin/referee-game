@@ -205,6 +205,27 @@ namespace RefereeGame.Game
             (side > 0 ? rightLeg : leftLeg).localRotation = Quaternion.Euler(18f * push, 0, side * 12f * amount);
         }
 
+        /// <summary>두 손의 가운데(월드 좌표). 던지기 전의 공을 여기에 둔다.</summary>
+        public Vector3 Hands
+        {
+            get { return (leftElbow.TransformPoint(new Vector3(0.18f, -0.32f, 0)) + rightElbow.TransformPoint(new Vector3(-0.18f, -0.32f, 0))) * 0.5f; }
+        }
+
+        /// <summary>스로인. progress 0→1: 두 손을 머리 뒤로 넘기고(0.5), 앞으로 던진 뒤(0.75), 내린다.</summary>
+        public void ThrowIn(float progress)
+        {
+            if (progress <= 0 || progress >= 1) return;
+            float up = Mathf.SmoothStep(0, 1, progress / 0.5f);
+            float through = Mathf.SmoothStep(0, 1, (progress - 0.5f) / 0.25f);
+            float down = Mathf.SmoothStep(0, 1, (progress - 0.75f) / 0.25f);
+            float shoulder = Mathf.Lerp(Mathf.Lerp(-40f, -185f, up), -105f, through) * (1f - down);
+            float elbow = Mathf.Lerp(Mathf.Lerp(-40f, -95f, up), -15f, through) * (1f - down);
+            leftArm.localRotation = Quaternion.Euler(shoulder, 0, 6f);
+            rightArm.localRotation = Quaternion.Euler(shoulder, 0, -6f);
+            leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(elbow, 0, 0);
+            chest.localRotation = Quaternion.Euler(Mathf.Lerp(-18f * up, 22f, through) * (1f - down), 0, 0);
+        }
+
         public void ArmOut(float amount)
         {
             rightArm.localRotation = Quaternion.Euler(0, 0, 88f * amount);
