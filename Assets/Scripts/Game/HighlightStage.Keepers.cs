@@ -41,11 +41,13 @@ namespace RefereeGame.Game
         // 골라인, 골대, 페널티 지역 선
         void BuildEnd(float end)
         {
-            float line = end * OpenPlaySim.GoalZ, edge = end * (OpenPlaySim.GoalZ - 11f);
+            float line = end * OpenPlaySim.GoalZ, edge = end * (OpenPlaySim.GoalZ - BoxDepth);
             Line(pitchEnds, new Vector3(0, 0, line), new Vector3(60, 0.02f, 0.12f));
             Line(pitchEnds, new Vector3(0, 0, edge), new Vector3(30, 0.02f, 0.12f));
             foreach (float x in new[] { -15f, 15f })
-                Line(pitchEnds, new Vector3(x, 0, (line + edge) / 2f), new Vector3(0.12f, 0.02f, 11f));
+                Line(pitchEnds, new Vector3(x, 0, (line + edge) / 2f), new Vector3(0.12f, 0.02f, BoxDepth));
+            Shapes.Make(PrimitiveType.Cylinder, pitchEnds, new Vector3(0, 0, end * (OpenPlaySim.GoalZ - SpotDistance)),
+                new Vector3(0.25f, 0.01f, 0.25f), Color.white);
             foreach (float x in new[] { -3.66f, 3.66f })
                 Shapes.Make(PrimitiveType.Cube, pitchEnds, new Vector3(x, 1.22f, line), new Vector3(0.12f, 2.44f, 0.12f), Color.white);
             Shapes.Make(PrimitiveType.Cube, pitchEnds, new Vector3(0, 2.44f, line), new Vector3(7.44f, 0.12f, 0.12f), Color.white);

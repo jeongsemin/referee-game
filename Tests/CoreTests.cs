@@ -258,6 +258,7 @@ static class CoreTests
                         case Stage.Kickoff:
                         case Stage.HalfWhistle: flow.Whistle(); break;
                         case Stage.Goal: flow.ConfirmGoal(); break;
+                        case Stage.Penalty: flow.TakePenalty(); break;
                         case Stage.Out: seconds += 8f; flow.JudgeOut(flow.Out.Correct); break;
                         case Stage.OpenPlay: seconds += 1f; flow.Tick(1f); break;
                         case Stage.HalfTime: flow.StartSecondHalf(); last = 0; break;
@@ -309,6 +310,7 @@ static class CoreTests
                 else if (flow.Stage == Stage.HalfWhistle || flow.Stage == Stage.Kickoff) flow.Whistle();
                 else if (flow.Stage == Stage.Goal) flow.ConfirmGoal();
                 else if (flow.Stage == Stage.Out) flow.JudgeOut(flow.Out.Correct);
+                else if (flow.Stage == Stage.Penalty) flow.TakePenalty();
                 else
                 {
                     var s = flow.Session;
@@ -343,6 +345,7 @@ static class CoreTests
                     s.Decide(Call.Foul, Card.None);
                     flow.ResolveScene(s.Confirm());
                 }
+                else if (flow.Stage == Stage.Penalty) flow.TakePenalty();
                 else
                 {
                     if (flow.Scorer == Side.Attack) homeGoals++;
@@ -363,6 +366,36 @@ static class CoreTests
         }
         Check(restart && homeGoals > 0 && awayGoals > 0, "득점 뒤 실점 팀이 재킥오프하고 경기가 이어짐");
         Check(clockKept, "득점과 재킥오프 동안 시계 유지");
+
+        // 페널티킥: 파울 선언 뒤에는 차기 전까지 점수가 그대로이고, 찬 결과가 반영된다.
+        bool penaltyRules = true;
+        int penaltyIn = 0, penaltyOut = 0;
+        for (int seed = 0; seed < 600; seed++)
+        {
+            var match = new MatchSession(0, false, seed);
+            var game = new MatchFlow(match, seed);
+            game.CallCaptains(); game.TossCoin(); game.TakePositions();
+            if (game.Encroaching) game.Whistle();
+            game.Whistle();
+            int guard = 0;
+            while (game.Stage != Stage.Scene && guard++ < 200)
+            {
+                if (game.Stage == Stage.OpenPlay) game.Tick(1f);
+                else if (game.Stage == Stage.Out) game.JudgeOut(game.Out.Correct);
+                else if (game.Stage == Stage.Goal) game.ConfirmGoal();
+                else if (game.Stage == Stage.Kickoff) game.Whistle();
+                else break;
+            }
+            if (game.Stage != Stage.Scene || !match.Current.InBox) continue;
+            int before = game.Home;
+            match.Decide(Call.Foul, Card.None);
+            game.ResolveScene(match.Confirm());
+            penaltyRules &= game.Stage == Stage.Penalty && game.Home == before;
+            game.TakePenalty();
+            if (game.PenaltyScored) { penaltyIn++; penaltyRules &= game.Stage == Stage.Goal && game.Home == before + 1; }
+            else { penaltyOut++; penaltyRules &= game.Stage == Stage.OpenPlay && game.Home == before; }
+        }
+        Check(penaltyRules && penaltyIn > penaltyOut && penaltyOut > 0, "페널티킥은 찬 뒤에 결과가 반영됨");
 
         var touch = new OutOfPlay { Kicker = Side.Attack };
         bool rules = touch.Correct == Restart.AwayThrow;
@@ -389,6 +422,7 @@ static class CoreTests
                 else if (flow.Stage == Stage.OpenPlay) flow.Tick(1f);
                 else if (flow.Stage == Stage.HalfTime) flow.StartSecondHalf();
                 else if (flow.Stage == Stage.Goal) flow.ConfirmGoal();
+                else if (flow.Stage == Stage.Penalty) flow.TakePenalty();
                 else if (flow.Stage == Stage.Scene)
                 {
                     var s = flow.Session;

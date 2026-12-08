@@ -44,8 +44,15 @@ namespace RefereeGame.Game
             if (flow.Stage == Stage.Intro) stage.PoseIntro(sceneTime);
             else if (flow.Stage == Stage.CoinToss) stage.PoseCoinToss(sceneTime, tossedAt < 0 ? -1 : sceneTime - tossedAt, flow.Heads);
             else if (flow.Stage == Stage.Kickoff) PoseKickoffNow();
+            else if (flow.Stage == Stage.Penalty || (flow.Stage == Stage.Goal && penaltyShown)) PosePenaltyNow();
             else if (flow.Stage == Stage.Goal) stage.PoseGoal(sceneTime, flow.Scorer);
             else if (flow.Stage == Stage.Out) stage.PoseOut(sceneTime, flow.Out);
+            // 들어가는 페널티킥은 공이 골망에 닿는 순간 점수에 넣는다.
+            if (flow.Stage == Stage.Penalty && flow.PenaltyScored && SinceKick >= HighlightStage.PenaltyResolveTime)
+            {
+                flow.TakePenalty();
+                Cheer(Side.Attack);
+            }
             int home = flow.Home, away = flow.Away;
             if (flow.Stage == Stage.OpenPlay)
             {
@@ -187,8 +194,51 @@ namespace RefereeGame.Game
             stage.SetSentOff(match.SentOff(Side.Attack), match.SentOff(Side.Defence));
         }
 
+        // ── 페널티킥 ──
+
+        bool penaltyShown;          // 지금 득점 화면이 페널티킥 장면에서 이어진 것인가
+        float kickedAt = -1f;       // 페널티킥 휘슬을 분 시각
+
+        float SinceKick { get { return kickedAt < 0 ? -1f : sceneTime - kickedAt; } }
+
+        void PosePenaltyNow() { stage.PosePenalty(sceneTime, SinceKick, flow.PenaltyScored); }
+
+        void ShowPenalty()
+        {
+            sceneTime = 0;
+            kickedAt = -1f;
+            penaltyShown = true;
+            stage.BeginPenalty();
+            ApplySendOffs();
+            stage.LoadPenalty();
+            PosePenaltyNow();
+            hands.Show(Gesture.None);
+            phase = Phase.Flow;
+        }
+
+        void DrawPenalty()
+        {
+            if (sceneTime < stage.PenaltyEntrySeconds) return;
+            if (kickedAt < 0)
+            {
+                FlowPanel("페널티킥입니다. 키커와 골키퍼만 남았습니다.", "킥 휘슬", () =>
+                {
+                    kickedAt = sceneTime;
+                    hands.Show(Gesture.PointFoul);
+                });
+                return;
+            }
+            if (flow.PenaltyScored || SinceKick < HighlightStage.PenaltySavedTime) return;
+            FlowPanel("골키퍼가 막았습니다. " + RedTeam + " 페널티킥 실축.", "경기 계속", () =>
+            {
+                flow.TakePenalty();
+                ShowField();
+            });
+        }
+
         void ShowGoal()
         {
+            penaltyShown = false;
             sceneTime = 0;
             stage.BeginGoal();
             ApplySendOffs();
@@ -211,7 +261,8 @@ namespace RefereeGame.Game
             int home = flow.Home;
             flow.ResolveScene(verdict);
             if (flow.Home != home) Cheer(Side.Attack);
-            if (flow.Stage == Stage.Goal) ShowGoal();
+            if (flow.Stage == Stage.Penalty) ShowPenalty();
+            else if (flow.Stage == Stage.Goal) ShowGoal();
             else ShowField();
         }
 
@@ -235,10 +286,12 @@ namespace RefereeGame.Game
                 case Stage.CoinToss: DrawCoinToss(); break;
                 case Stage.Kickoff: DrawKickoff(); break;
                 case Stage.Out: DrawOut(); break;
+                case Stage.Penalty: DrawPenalty(); break;
 
                 case Stage.Goal:
                     // 슛이 골망에 닿는 것을 본 뒤에 판정한다.
-                    if (sceneTime < stage.GoalEntrySeconds + HighlightStage.GoalShotTime + 0.5f) break;
+                    if (penaltyShown ? SinceKick < HighlightStage.PenaltyResolveTime + 0.5f
+                        : sceneTime < stage.GoalEntrySeconds + HighlightStage.GoalShotTime + 0.5f) break;
                     FlowPanel(flow.Event + "\n" + TeamName(flow.Scorer == Side.Attack ? Side.Defence : Side.Attack) + "의 킥오프로 다시 시작합니다.",
                         "득점 인정 (센터 스팟 지시)", () =>
                         {

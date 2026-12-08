@@ -11,6 +11,7 @@ namespace RefereeGame.Core
         Scene,        // 판정 장면
         Goal,         // 득점: 심판의 득점 인정을 기다린다
         Out,          // 공이 나갔다: 재개 방법을 판정한다
+        Penalty,      // 페널티킥: 심판의 휘슬 뒤에 찬다
         HalfWhistle,  // 추가시간까지 끝나 종료 휘슬을 기다린다
         HalfTime,
         FullTime,
@@ -188,7 +189,7 @@ namespace RefereeGame.Core
             {
                 if (Stage == Stage.Intro || Stage == Stage.CoinToss || (Stage == Stage.Kickoff && !AfterGoal)) return (Half - 1) * 45;
                 if (Stage == Stage.Scene) return Session.Current.Minute;
-                if (Stage == Stage.OpenPlay || Stage == Stage.Out || Stage == Stage.Goal || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
+                if (Stage == Stage.OpenPlay || Stage == Stage.Out || Stage == Stage.Goal || Stage == Stage.Penalty || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
                 return toMinute;
             }
         }
@@ -290,18 +291,36 @@ namespace RefereeGame.Core
 
             Event = null;
             bool inBox = verdict.Scenario.InBox;
-            if (inBox && verdict.Call == Call.Foul) Shot(75, "페널티킥 성공! 홍룡 FC 득점", "페널티킥 실축");
-            else if (inBox && verdict.Call == Call.PlayOn) Shot(30, "이어진 슛이 골! 홍룡 FC 득점", null);
-        }
-
-        void Shot(int chance, string scored, string missed)
-        {
-            if (random.Next(100) < chance)
+            if (inBox && verdict.Call == Call.Foul)
             {
-                Event = scored;
+                PenaltyScored = random.Next(100) < 75;
+                Event = "페널티킥";
+                Stage = Stage.Penalty;
+            }
+            else if (inBox && verdict.Call == Call.PlayOn && random.Next(100) < 30)
+            {
+                Event = "이어진 슛이 골! 홍룡 FC 득점";
                 Scored(Side.Attack);
             }
-            else Event = missed;
+        }
+
+        /// <summary>이번 페널티킥이 들어가는가. 화면이 장면을 고를 때 쓴다.</summary>
+        public bool PenaltyScored { get; private set; }
+
+        /// <summary>찬 결과를 경기에 반영한다. 들어갔으면 득점 인정 단계, 아니면 일반 진행.</summary>
+        public void TakePenalty()
+        {
+            Require(Stage.Penalty);
+            if (PenaltyScored)
+            {
+                Event = "페널티킥 성공! 홍룡 FC 득점";
+                Scored(Side.Attack);
+            }
+            else
+            {
+                Event = "페널티킥 실축";
+                Stage = Stage.OpenPlay;
+            }
         }
 
         void Open(float from)

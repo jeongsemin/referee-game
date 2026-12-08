@@ -227,10 +227,11 @@ namespace RefereeGame.Game
             // 심판은 공을 눈으로 따라가 골망을 확인한 뒤 환호하는 선수들 쪽으로 고개를 돌린다.
             float follow = Mathf.SmoothStep(0, 1, flight);
             float turn = Mathf.SmoothStep(0, 1, (after - 0.9f) / 1f);
-            var focus = Vector3.Lerp(Vector3.Lerp(strikeAt, impact, 0.35f), Vector3.Lerp(strikeAt, impact, 0.8f), follow);
+            // 시작할 때는 넓게 잡아 도움닫기하는 선수와 골문이 함께 보인다.
+            var focus = Vector3.Lerp(new Vector3(-0.7f, 0, end * 21.6f), Vector3.Lerp(strikeAt, impact, 0.8f), follow);
             focus = Vector3.Lerp(focus, meet, turn);
             // 날아가는 동안 골망 쪽으로 당겨 보고, 고개를 돌리며 평소 화각으로 돌아온다.
-            float view = Mathf.Lerp(Mathf.Lerp(46f, 34f, follow), SettledView, turn);
+            float view = Mathf.Lerp(Mathf.Lerp(52f, 34f, follow), SettledView, turn);
             Head(new Vector3(-9f, 1.72f, end * 16f), focus, Mathf.Lerp(4f, 7f, turn), 0, 0, view);
         }
 

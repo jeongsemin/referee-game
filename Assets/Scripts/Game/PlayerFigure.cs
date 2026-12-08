@@ -160,7 +160,14 @@ namespace RefereeGame.Game
         {
             if (sliding) Tackle(down);
             else Fall(down, false);
+            KneelUp(progress);
+            Down = down * (1f - Mathf.Clamp01(progress));
+            Sliding = sliding;
+        }
 
+        /// <summary>지금 자세에서 한쪽 무릎 앉기를 거쳐 선다(progress 0→1).</summary>
+        public void KneelUp(float progress)
+        {
             var joints = new[] { body, chest, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow };
             // 한쪽 무릎 앉기: 왼발은 앞에 딛고 오른 무릎은 땅에, 두 손은 앞 무릎 쪽
             var kneel = new[]
@@ -179,8 +186,6 @@ namespace RefereeGame.Game
             }
             var low = new Vector3(0, -0.42f, 0);
             body.localPosition = rising ? Vector3.Lerp(low, Vector3.zero, k) : Vector3.Lerp(body.localPosition, low, k);
-            Down = down * (1f - Mathf.Clamp01(progress));
-            Sliding = sliding;
         }
 
         /// <summary>골키퍼 다이빙. side 1은 자기 오른쪽, -1은 왼쪽. amount 0→1 동안 몸을 눕히며 뛰어오른다.</summary>
