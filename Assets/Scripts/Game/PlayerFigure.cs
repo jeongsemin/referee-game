@@ -450,6 +450,7 @@ namespace RefereeGame.Game
     public static class Shapes
     {
         static readonly Dictionary<Color, Material> Cache = new Dictionary<Color, Material>();
+        static Material lit;
 
         public static Transform Make(PrimitiveType type, Transform parent, Vector3 position, Vector3 scale, Color color)
         {
@@ -464,7 +465,10 @@ namespace RefereeGame.Game
             // 같은 색은 재질을 공유해 개수를 줄인다.
             if (!Cache.TryGetValue(color, out material) || material == null)
             {
-                material = new Material(renderer.sharedMaterial) { color = color };
+                // 빌드한 게임에서는 도형의 기본 재질이 URP용이 아니라 자홍색이 되므로,
+                // 빌드에 담아 둔 URP Lit 재질을 바탕으로 만든다. 아직 빌드한 적이 없는 프로젝트의 에디터에서는 기본 재질을 쓴다.
+                if (lit == null) lit = Resources.Load<Material>("Build/Lit");
+                material = new Material(lit != null ? lit : renderer.sharedMaterial) { color = color };
                 material.SetFloat("_Smoothness", 0.12f);   // 잔디와 천이 번들거리지 않게
                 Cache[color] = material;
             }
