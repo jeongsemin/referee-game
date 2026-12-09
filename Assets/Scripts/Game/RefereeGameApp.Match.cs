@@ -164,7 +164,7 @@ namespace RefereeGame.Game
             if (flow.Stage == Stage.OpenPlay)
             {
                 openTime = 0;
-                stage.BeginKeeperReturn();   // 골문 앞에서 기다리던 골키퍼가 자리를 잡으러 걸어 나온다.
+                stage.BeginKickoffPlay();   // 심판 시점과 골키퍼를 지금 자리에서 이어 간다.
             }
             // 위치 위반: 선수를 내보내고 다시 기다린다.
             else if (wasEncroaching) clearedAt = sceneTime;
@@ -265,7 +265,9 @@ namespace RefereeGame.Game
             var situation = flow.Out;
             flow.JudgeOut(call);
             ShowRestart(call, situation);
-            hands.Show(call == Restart.Corner ? Gesture.ArmUp : Gesture.PointFoul);
+            // 코너 선언의 팔은 키커를 가리지 않게 차기 전에 내린다.
+            if (call == Restart.Corner) hands.Show(Gesture.ArmUp, 1f);
+            else hands.Show(Gesture.PointFoul);
         }
 
         bool restarting;   // 아웃 판정 뒤 스로인·코너킥·골킥을 보여 주는 중

@@ -11,7 +11,7 @@ namespace RefereeGame.Game
         readonly Transform yellow, red;
         float runAmount, runPhase;
         Gesture current;
-        float started;
+        float started, lasts;
 
         public RefereeHands(Transform camera)
         {
@@ -48,10 +48,11 @@ namespace RefereeGame.Game
             part.localRotation = Quaternion.FromToRotation(Vector3.up, direction);
         }
 
-        public void Show(Gesture gesture)
+        public void Show(Gesture gesture, float seconds = 2.2f)
         {
             current = gesture;
             started = Time.time;
+            lasts = seconds;
             right.gameObject.SetActive(gesture != Gesture.None);
             left.gameObject.SetActive(gesture == Gesture.PlayOn);
             finger.gameObject.SetActive(gesture == Gesture.PointFoul || gesture == Gesture.ArmUp);
@@ -80,7 +81,7 @@ namespace RefereeGame.Game
                 return;
             }
             float age = Time.time - started;
-            if (age > 2.2f)
+            if (age > lasts)
             {
                 Show(Gesture.None);
                 return;

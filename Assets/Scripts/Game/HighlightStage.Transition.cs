@@ -198,6 +198,7 @@ namespace RefereeGame.Game
         {
             CaptureStart();
             BeginKeeperReturn();
+            leavingKickoff = false;
             returning = hasFrom;
             returnStart = -1f;
         }

@@ -49,6 +49,23 @@ namespace RefereeGame.Game
             ApplyAbsences();
         }
 
+        // 킥오프를 기다리던 심판의 시점. 휘슬 뒤 일반 진행의 시점으로 서서히 옮긴다.
+        const float KickoffTurn = 1.2f;
+        bool leavingKickoff;
+        Vector3 kickoffCameraAt;
+        Quaternion kickoffCameraTurn;
+        float kickoffView;
+
+        /// <summary>킥오프 휘슬을 불 때 부른다. 일반 진행의 시각은 0부터여야 한다.</summary>
+        public void BeginKickoffPlay()
+        {
+            BeginKeeperReturn();
+            leavingKickoff = true;
+            kickoffCameraAt = camera.transform.position;
+            kickoffCameraTurn = camera.transform.rotation;
+            kickoffView = camera.fieldOfView;
+        }
+
         public void PoseOpenPlay(float t)
         {
             if (openPlay == null) StartOpenPlay();
@@ -142,6 +159,16 @@ namespace RefereeGame.Game
             var eye = new Vector3(frame.RefereeX, 1.9f, frame.RefereeZ);
             float refereeSpeed = t > 0.2f ? (frame.RefereeStride - openPlay.At(t - 0.2f).RefereeStride) / 0.2f : 0;
             Head(eye, follow, 9f, frame.RefereeStride, refereeSpeed, SettledView);
+
+            if (leavingKickoff)
+            {
+                float ease = Mathf.SmoothStep(0, 1, t / KickoffTurn);
+                var view = camera.transform;
+                view.position = Vector3.Lerp(kickoffCameraAt, view.position, ease);
+                view.rotation = Quaternion.Slerp(kickoffCameraTurn, view.rotation, ease);
+                camera.fieldOfView = Mathf.Lerp(kickoffView, camera.fieldOfView, ease);
+                if (t >= KickoffTurn) leavingKickoff = false;
+            }
 
             if (returning)
             {

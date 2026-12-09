@@ -142,11 +142,15 @@ namespace RefereeGame.Game
 
             // 심판의 자리
             Vector3 eye, focus;
+            float view = 54f;
             if (corner)
             {
-                eye = new Vector3(restartSide * 16f, 1.9f, restartEnd * 15f);
-                focus = Vector3.Lerp(from, to, Mathf.SmoothStep(0, 1, fly * 1.2f));
-                focus = Vector3.Lerp(focus, new Vector3(restartSide * 4f, 0, restartEnd * 25f), 0.35f);
+                // 선수들이 서지 않는 터치라인 가까이에서 넓게 보아 키커와 문전을 함께 담고,
+                // 공이 날아가면 문전 쪽으로 고개를 돌리며 당겨 본다.
+                float turn = Mathf.SmoothStep(0, 1, fly * 1.2f);
+                eye = new Vector3(restartSide * 29f, 1.9f, restartEnd * 11f);
+                focus = Vector3.Lerp(new Vector3(restartSide * 19.3f, 0, restartEnd * 28.5f), new Vector3(to.x, 0, to.z), turn);
+                view = Mathf.Lerp(56f, 34f, turn);
             }
             else if (goalKick)
             {
@@ -158,7 +162,7 @@ namespace RefereeGame.Game
                 eye = new Vector3(restartSide * (TouchX - 9f), 1.9f, restartAlong - dir * 7f);
                 focus = new Vector3(restartSide * (TouchX - 2.5f), 0, restartAlong + dir * 0.5f);
             }
-            Head(eye, focus, corner || goalKick ? 4f : 8f, 0, 0, 54f);
+            Head(eye, focus, corner || goalKick ? 4f : 8f, 0, 0, view);
         }
 
         // 관여하는 선수의 자리. key 0은 던지거나 차는 선수라 따로 다룬다.
