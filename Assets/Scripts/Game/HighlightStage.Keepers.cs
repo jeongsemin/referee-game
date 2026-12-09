@@ -82,6 +82,76 @@ namespace RefereeGame.Game
                 else if (speed > 1.2f) keeperFigure.Run(t * speed * OpenPlaySim.Effort(speed), speed);
                 else keeperFigure.Idle(t, Stance.Relaxed, 1f);
             }
+            BlendKeepers(t);
+        }
+
+        // ── 멈춰 있던 자리에서 일반 진행의 자리로 ──
+
+        readonly Spot[] returnKeepers = new Spot[2];
+        bool keepersReturning;
+        float keeperReturnStart, keeperReturnSeconds;
+
+        /// <summary>장면이나 킥오프에서 일반 진행으로 넘어가기 전에, 보이는 골키퍼의 자리를 기억해 둔다.</summary>
+        public void BeginKeeperReturn()
+        {
+            keepersReturning = pitchEnds != null && pitchEnds.gameObject.activeSelf;
+            keeperReturnStart = -1f;
+            if (!keepersReturning) return;
+            for (int i = 0; i < goalkeepers.Length; i++)
+            {
+                var root = goalkeepers[i].Root;
+                var at = root.localPosition;
+                at.y = 0;
+                returnKeepers[i] = new Spot { Has = true, At = at, Facing = root.localRotation };
+            }
+        }
+
+        // PoseKeepers가 일반 진행의 자세를 잡은 뒤에, 기억한 자리에서 그 자리로 걸어가는 모습으로 바꾼다.
+        void BlendKeepers(float t)
+        {
+            if (!keepersReturning) return;
+            if (keeperReturnStart < 0)
+            {
+                keeperReturnStart = t;
+                float far = 0;
+                for (int i = 0; i < goalkeepers.Length; i++)
+                    far = Mathf.Max(far, Flat(returnKeepers[i].At, goalkeepers[i].Root.localPosition));
+                keeperReturnSeconds = Mathf.Clamp(far / 3f, 0.6f, 2.5f);
+            }
+            float k = Mathf.Clamp01((t - keeperReturnStart) / keeperReturnSeconds);
+            if (k >= 1f)
+            {
+                keepersReturning = false;
+                return;
+            }
+
+            float moved = Mathf.SmoothStep(0, 1, k);
+            for (int i = 0; i < goalkeepers.Length; i++)
+            {
+                var figure = goalkeepers[i];
+                var from = returnKeepers[i].At;
+                var target = figure.Root.localPosition;
+                var facing = figure.Root.localRotation;
+                var path = target - from;
+                path.y = 0;
+                float length = path.magnitude;
+                float speed = length * 6f * k * (1f - k) / keeperReturnSeconds;
+                var at = Vector3.Lerp(from, target, moved);
+                if (speed > 0.6f)
+                {
+                    figure.Reset();
+                    figure.Place(at, path);
+                    figure.Run(length * moved * OpenPlaySim.Effort(speed), speed);
+                    // 서 있던 방향에서 걷는 방향으로, 도착할 때쯤 공 쪽으로 돌아선다.
+                    var turn = Quaternion.Slerp(returnKeepers[i].Facing, figure.Root.localRotation, Mathf.SmoothStep(0, 1, (t - keeperReturnStart) / 0.4f));
+                    figure.Root.localRotation = Quaternion.Slerp(turn, facing, Mathf.SmoothStep(0, 1, (k - 0.7f) / 0.3f));
+                }
+                else
+                {
+                    figure.Root.localPosition = at;
+                    figure.Root.localRotation = Quaternion.Slerp(returnKeepers[i].Facing, facing, moved);
+                }
+            }
         }
 
         // 경기가 멈춘 동안에는 자기 골문 앞에서 기다린다.

@@ -75,6 +75,7 @@ namespace RefereeGame.Game
             bool moving = (phase == Phase.Flow && flow.Stage == Stage.OpenPlay) || (phase == Phase.Watching && !paused) || (phase == Phase.Sequence && (replayingPlay || play.Step == Step.Live));
             hands.Swing(moving ? stage.RunAmount : 0f, stage.RunPhase);
             hands.Update();
+            UpdateCut();
 
             if (phase == Phase.Sequence) UpdateSequence();
             else if (phase == Phase.Flow) UpdateFlow();
@@ -253,6 +254,7 @@ namespace RefereeGame.Game
                 case Phase.Reaction: DrawReaction(); break;
                 case Phase.Report: DrawReport(); break;
             }
+            DrawCut();   // 맨 위에 덮는다.
         }
 
         void BuildStyles()
