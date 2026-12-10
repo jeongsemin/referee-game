@@ -63,7 +63,10 @@ namespace RefereeGame.Game
                 if (away < nearest) { nearest = away; holder = i; }
             }
             if (holder < 0) holder = first;
-            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, holder);
+            // 심판도 재개를 지켜본 자리에서 뛰기 시작한다. 그러지 않으면 시점이 한순간에 중앙 쪽으로 쓸려 간다.
+            var seen = camera.transform.position;
+            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, holder, seen.x, seen.z);
+            lookFromCentre = false;
             ApplyAbsences();
         }
 

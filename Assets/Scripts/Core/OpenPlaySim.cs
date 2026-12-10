@@ -64,11 +64,11 @@ namespace RefereeGame.Core
             return TopSpeed[(int)RoleOf(player)] * own * (player < Tactic.Size ? 1f : 0.97f);
         }
 
-        /// <summary>start는 선수 20명의 (x, z). holder가 처음 공을 가진다.</summary>
-        public OpenPlaySim(Tactic home, Tactic away, float[,] start, int holder)
+        /// <summary>start는 선수 20명의 (x, z). holder가 처음 공을 가진다. 심판은 (refereeX, refereeZ)에서 뛰기 시작한다.</summary>
+        public OpenPlaySim(Tactic home, Tactic away, float[,] start, int holder, float refereeX = -13f, float refereeZ = 0f)
         {
             tactics = new[] { home, away };
-            var first = new PlayFrame { Holder = holder, RefereeX = -13f };
+            var first = new PlayFrame { Holder = holder, RefereeX = refereeX, RefereeZ = refereeZ };
             for (int i = 0; i < Count; i++)
             {
                 first.Players[i].X = start[i, 0];

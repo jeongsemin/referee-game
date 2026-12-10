@@ -46,8 +46,11 @@ namespace RefereeGame.Game
                 start[i, 1] = spot.z;
             }
             openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, Kicker);
+            lookFromCentre = true;
             ApplyAbsences();
         }
+
+        bool lookFromCentre;   // 킥오프에서 시작한 진행만 처음에 중앙을 본다
 
         // 킥오프를 기다리던 심판의 시점. 휘슬 뒤 일반 진행의 시점으로 서서히 옮긴다.
         const float KickoffTurn = 1.2f;
@@ -155,7 +158,7 @@ namespace RefereeGame.Game
             }
             follow /= samples;
             // 킥오프 직후에는 중앙을 보다가 서서히 공을 따라간다.
-            follow = Vector3.Lerp(Vector3.zero, follow, Mathf.SmoothStep(0, 1, t / 3f));
+            if (lookFromCentre) follow = Vector3.Lerp(Vector3.zero, follow, Mathf.SmoothStep(0, 1, t / 3f));
             var eye = new Vector3(frame.RefereeX, 1.9f, frame.RefereeZ);
             float refereeSpeed = t > 0.2f ? (frame.RefereeStride - openPlay.At(t - 0.2f).RefereeStride) / 0.2f : 0;
             Head(eye, follow, 9f, frame.RefereeStride, refereeSpeed, SettledView);
