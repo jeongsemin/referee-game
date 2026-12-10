@@ -234,9 +234,10 @@ namespace RefereeGame.Game
         void OnGUI()
         {
             if (label == null) BuildStyles();
-            // 1280x720 기준으로 그리고 화면 크기에 맞춰 늘린다.
+            // 1280x720 기준으로 그리고 화면 크기에 맞춰 늘린다. 16:9가 아닌 화면에서는 가운데에 둔다.
             float scale = Mathf.Min(Screen.width / 1280f, Screen.height / 720f);
-            GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
+            var offset = new Vector3((Screen.width - 1280f * scale) * 0.5f, (Screen.height - 720f * scale) * 0.5f, 0);
+            GUI.matrix = Matrix4x4.TRS(offset, Quaternion.identity, new Vector3(scale, scale, 1));
 
             if (phase != Phase.Menu && phase != Phase.Report && phase != Phase.RunCompare && phase != Phase.Sequence) DrawStatus();
             if (phase == Phase.Sequence) DrawSequence();
