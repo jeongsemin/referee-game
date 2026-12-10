@@ -89,7 +89,8 @@ namespace RefereeGame.Game
                 if (!paused) clock += Time.deltaTime * speed;
                 float t = Mathf.Min(clock, HighlightStage.Duration);
                 stage.Pose(t);
-                if (!usingVar) stage.Look(position, t);
+                if (usingVar) stage.LookFromVar(t);
+                else stage.Look(position, t);
                 if (clock >= HighlightStage.Duration && !paused) EndPlayback();
             }
             else if (phase == Phase.Positioning)
@@ -158,7 +159,7 @@ namespace RefereeGame.Game
             replaying = replay;
             hands.Show(Gesture.None);
             stage.Pose(clock);
-            if (usingVar) stage.LookFromVar();
+            if (usingVar) stage.LookFromVar(clock);
             else stage.Look(position, clock);
             phase = Phase.Watching;
         }
@@ -345,7 +346,7 @@ namespace RefereeGame.Game
         // 중계 심판 카메라 느낌의 표시와 현장 콜 자막. 자막은 정답을 암시하지 않는다.
         void DrawRefCam()
         {
-            Panel(new Rect(1090, 122, 170, 48), () => GUILayout.Label((Mathf.Repeat(Time.time, 1f) < 0.6f ? "● " : "   ") + "REF CAM", label));
+            Panel(new Rect(1090, 122, 170, 48), () => GUILayout.Label((Mathf.Repeat(Time.time, 1f) < 0.6f ? "● " : "   ") + (usingVar ? "VAR" : "REF CAM"), label));
             if (usingVar) return;
 
             var incident = match.Current.Incident;

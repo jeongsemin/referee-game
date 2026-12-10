@@ -367,15 +367,41 @@ namespace RefereeGame.Game
                 Mathf.Lerp(position == Position.Far ? 48f : SettledView, RunningView, running));
         }
 
-        public void LookFromVar()
+        /// <summary>
+        /// VAR 시점. 접촉이 가까워질수록 접촉 지점을 당겨 본다. 장면의 시각만으로 정해져 다시 보기가 똑같다.
+        /// 오프사이드는 패스하는 선수와 줄이 함께 보여야 하므로 당기지 않는다.
+        /// </summary>
+        public void LookFromVar(float t)
         {
-            // 오프사이드는 거의 수직, 핸드볼은 팔 쪽 대각선, 태클은 위에서 비스듬히.
-            Vector3 eye = IsOffsideScene ? new Vector3(0.2f, 24f, 1.9f)
-                : IsArmScene ? new Vector3(-4.5f, 5f, -4.5f)
-                : new Vector3(0.5f, 8f, -6f);
+            float zoom = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1.1f, Moment - 0.2f, t));
+            Vector3 eye, focus;
+            float view;
+            if (IsOffsideScene)
+            {
+                // 거의 수직
+                eye = new Vector3(0.2f, 24f, 1.9f);
+                focus = new Vector3(0.8f, 0f, 2f);
+                view = 48f;
+            }
+            else if (IsArmScene)
+            {
+                // 팔과 몸 사이가 벌어졌는지 보이도록 팔 쪽 앞에서 낮게 본다.
+                eye = new Vector3(-2.2f, 3f, -6f);
+                focus = new Vector3(-0.35f, 1.25f, 0f);
+                view = Mathf.Lerp(34f, 20f, zoom);
+            }
+            else
+            {
+                // 공격수 앞쪽에서 비스듬히 내려다본다. 발 앞의 공이 몸에 가리지 않는다.
+                // 다가올 때는 두 선수를 함께 담고, 접촉 때는 당겨 보고, 넘어지는 쪽으로 따라간다.
+                eye = new Vector3(-2.5f, 6.5f, 6f);
+                focus = Vector3.Lerp(new Vector3(1.2f, 0f, -1f), new Vector3(0.3f, 0.4f, 0.4f), zoom);
+                focus.z += 0.8f * Mathf.Clamp01((t - Moment) / 0.5f);
+                view = Mathf.Lerp(40f, 24f, zoom);
+            }
             camera.transform.position = eye;
-            camera.transform.LookAt(new Vector3(0.8f, 0f, IsOffsideScene ? 2f : 0f));
-            camera.fieldOfView = 48f;
+            camera.transform.LookAt(focus);
+            camera.fieldOfView = view;
             RunAmount = 0;
         }
 
