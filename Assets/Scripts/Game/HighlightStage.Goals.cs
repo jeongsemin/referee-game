@@ -8,6 +8,25 @@ namespace RefereeGame.Game
     {
         const float GoalHalf = 3.66f, GoalHeight = 2.44f, NetTopDepth = 0.9f, NetBottomDepth = 1.7f, NetCell = 0.3f;
 
+        // 장면마다 달라지는 구도. 장면을 부르기 전에 Vary로 정하고, 그 장면이 끝날 때까지(다시 보기 포함) 그대로다.
+        float mirror = 1f;        // 득점·페널티 장면의 좌우 (-1이면 거울상)
+        float shotHeight = 1.1f;  // 슛이 골망에 닿는 높이
+        float shotWide = 2f;      // 골문 가운데에서 슛이 닿는 곳까지의 거리
+        float eyeBack = 0f;       // 심판이 서는 자리의 거리 차이 (-1.5~1.5)
+        float outFlip = 1f;       // 아웃 장면의 앞뒤 (터치라인 장면만)
+        float outZoom = 40f;      // 아웃 장면에서 당겨 볼 때의 화각
+
+        public void Vary(int number)
+        {
+            var random = new System.Random(number);
+            mirror = random.Next(2) == 0 ? 1f : -1f;
+            shotHeight = new[] { 0.45f, 0.8f, 1.1f, 1.75f }[random.Next(4)];
+            shotWide = 1.6f + (float)random.NextDouble() * 1.3f;
+            eyeBack = ((float)random.NextDouble() * 2f - 1f) * 1.5f;
+            outFlip = random.Next(2) == 0 ? 1f : -1f;
+            outZoom = 34f + (float)random.NextDouble() * 12f;
+        }
+
         PlayerFigure sceneKeeper;   // goalArea의 자식이라 페널티 지역 장면에서만 보인다
         Material netMaterial;
 

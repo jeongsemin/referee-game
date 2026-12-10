@@ -35,7 +35,36 @@ namespace RefereeGame.Game
             restartEnd = situation.Defending == Side.Attack ? -1f : 1f;
             restartSide = situation.Kicker == Side.Attack ? 1f : -1f;
             restartAlong = Mathf.Clamp(openPlay.At(openTime).BallZ, -20f, 20f);
-            RestartSeconds = RestartAct + Flight + 1f;
+            // 던지거나 찬 선수가 경기장 안으로 뛰어 들어올 시간이 필요하다 (골킥은 골키퍼라 그대로 선다).
+            RestartSeconds = RestartAct + Flight + (call == Restart.GoalKick ? 1f : 1.5f);
+        }
+
+        /// <summary>
+        /// 재개가 끝난 자리에서 일반 진행을 이어 간다. 선수들이 서 있는 자리와 공을 받는 선수가 새 진행의 출발이 되므로,
+        /// 장면이 끝난 뒤 공과 선수가 원래 위치로 되돌아가지 않는다. 부른 쪽은 일반 진행의 시계를 0으로 돌려야 한다.
+        /// </summary>
+        public void ContinueAfterRestart()
+        {
+            var start = new float[OpenPlaySim.Count, 2];
+            for (int i = 0; i < OpenPlaySim.Count; i++)
+            {
+                var at = openPlayers[i].Root.localPosition;
+                start[i, 0] = Mathf.Clamp(at.x, OpenPlaySim.MinX, OpenPlaySim.MaxX);
+                start[i, 1] = Mathf.Clamp(at.z, -OpenPlaySim.MaxZ, OpenPlaySim.MaxZ);
+            }
+            // 스로인과 골킥은 재개한 팀이, 코너킥은 걷어 낸 수비 쪽이 공을 받는다.
+            var receiving = restartCall == Restart.Corner ? (restartTeam == Side.Attack ? Side.Defence : Side.Attack) : restartTeam;
+            int first = receiving == Side.Attack ? 0 : Size, holder = -1;
+            float nearest = float.MaxValue;
+            for (int i = first; i < first + Size; i++)
+            {
+                if (IsSentOff(openPlayers[i])) continue;
+                float away = Flat(openPlayers[i].Root.localPosition, ball.localPosition);
+                if (away < nearest) { nearest = away; holder = i; }
+            }
+            if (holder < 0) holder = first;
+            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, holder);
+            ApplyAbsences();
         }
 
         // 던지거나 찬 공이 날아가는 시간
@@ -145,12 +174,12 @@ namespace RefereeGame.Game
             float view = 54f;
             if (corner)
             {
-                // 선수들이 서지 않는 터치라인 가까이에서 넓게 보아 키커와 문전을 함께 담고,
-                // 공이 날아가면 문전 쪽으로 고개를 돌리며 당겨 본다.
+                // 선수들이 서지 않는 터치라인 가까이에서 키커를 크게 보다가,
+                // 공이 날아가면 문전 쪽으로 고개를 돌리며 따라간다.
                 float turn = Mathf.SmoothStep(0, 1, fly * 1.2f);
-                eye = new Vector3(restartSide * 29f, 1.9f, restartEnd * 11f);
-                focus = Vector3.Lerp(new Vector3(restartSide * 19.3f, 0, restartEnd * 28.5f), new Vector3(to.x, 0, to.z), turn);
-                view = Mathf.Lerp(56f, 34f, turn);
+                eye = new Vector3(restartSide * 27f, 1.9f, restartEnd * 19f);
+                focus = Vector3.Lerp(new Vector3(from.x, 0.3f, from.z), new Vector3(to.x, 0, to.z), turn);
+                view = Mathf.Lerp(32f, 46f, turn);
             }
             else if (goalKick)
             {
@@ -228,6 +257,7 @@ namespace RefereeGame.Game
                 float swing = Mathf.Clamp01((t - (RestartAct - 0.9f)) / 1.2f);
                 taker.ThrowIn(swing);
                 if (t < RestartAct) ball.position = taker.Hands;
+                else JogBack(taker, t, stand, heading);
                 return;
             }
 
@@ -238,6 +268,25 @@ namespace RefereeGame.Game
             if (run > 0 && run < 1) taker.Run(2.5f * run, 3.5f);
             else if (run <= 0) taker.Idle(t, Stance.HandsOnHips, 1f);
             taker.Kick((t - (RestartAct - 0.36f)) / 0.8f);
+            if (!goalKick) JogBack(taker, t, strikeFrom, heading);
+        }
+
+        // 던지거나 찬 선수는 선 밖에 있으므로, 공이 떠난 뒤 일반 진행이 다룰 수 있는 경기장 안으로 뛰어 들어온다.
+        void JogBack(PlayerFigure taker, float t, Vector3 stood, Vector3 heading)
+        {
+            float start = RestartAct + 0.45f;
+            if (t <= start) return;
+            stood.y = 0;
+            var inside = new Vector3(Mathf.Clamp(stood.x, OpenPlaySim.MinX, OpenPlaySim.MaxX), 0, Mathf.Clamp(stood.z, -OpenPlaySim.MaxZ, OpenPlaySim.MaxZ));
+            float length = Flat(stood, inside);
+            if (length < 0.05f) return;
+            float k = Mathf.Clamp01((t - start) / (RestartSeconds - start));
+            float moved = Mathf.SmoothStep(0, 1, k);
+            float speed = length * 6f * k * (1f - k) / (RestartSeconds - start);
+            taker.Reset();
+            taker.Place(Vector3.Lerp(stood, inside, moved), inside - stood);
+            if (speed > 0.6f) taker.Run(length * moved * OpenPlaySim.Effort(speed), speed);
+            else taker.Idle(t, Stance.Relaxed, 1f);
         }
     }
 }

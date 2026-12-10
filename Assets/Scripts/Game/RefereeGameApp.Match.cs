@@ -17,6 +17,7 @@ namespace RefereeGame.Game
         void StartFlow()
         {
             flow = new MatchFlow(match, seed);
+            sceneCount = 0;
             openTime = 0;
             cheerUntil = 0;
             stage.SetSentOff(0, 0);
@@ -64,6 +65,9 @@ namespace RefereeGame.Game
                 if (sceneTime >= stage.RestartSeconds)
                 {
                     restarting = false;
+                    // 재개가 끝난 자리에서 일반 진행을 이어 간다.
+                    stage.ContinueAfterRestart();
+                    openTime = 0;
                     ShowField();
                 }
             }
@@ -225,8 +229,14 @@ namespace RefereeGame.Game
             });
         }
 
+        int sceneCount;
+
+        // 장면마다 구도가 달라지게 한다. 같은 경기(씨앗)에서는 같은 순서로 같은 구도가 나온다.
+        void Vary() { stage.Vary(seed + ++sceneCount * 7919); }
+
         void ShowOut()
         {
+            Vary();
             shownOut = flow.Out;
             sceneTime = 0;
             stage.LoadOut(flow.Out);
@@ -298,6 +308,7 @@ namespace RefereeGame.Game
 
         void ShowPenalty()
         {
+            Vary();
             sceneTime = 0;
             kickedAt = -1f;
             penaltyShown = true;
@@ -331,6 +342,7 @@ namespace RefereeGame.Game
 
         void ShowGoal()
         {
+            Vary();
             penaltyShown = false;
             sceneTime = 0;
             stage.BeginGoal();

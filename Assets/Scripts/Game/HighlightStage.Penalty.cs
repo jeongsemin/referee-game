@@ -73,19 +73,19 @@ namespace RefereeGame.Game
             float line = OpenPlaySim.GoalZ;
             var spot = new Vector3(0, 0.12f, line - SpotDistance);
             // 들어가는 공은 골망의 구석으로, 막히는 공은 골키퍼 손끝으로 간다.
-            var target = scored ? new Vector3(-1.9f, 0.75f, line + 1.2f) : new Vector3(-2.4f, 0.85f, line - 0.25f);
+            var target = scored ? new Vector3(-shotWide * mirror, shotHeight, line + 1.2f) : new Vector3(-2.4f * mirror, 0.85f, line - 0.25f);
             var aim = target - spot;
             aim.y = 0;
             aim.Normalize();
             float after = kick - PenaltyResolveTime;
-            var meet = new Vector3(-3f, 0, 17f);
+            var meet = new Vector3(-3f * mirror, 0, 17f);
 
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
                 bool red = i < Size;
                 var place = (red ? PenaltyHome : PenaltyAway)[i % Size];
-                var set = new Vector3(place.x, 0, place.y);
+                var set = new Vector3(place.x * mirror, 0, place.y);
                 bool taker = i == 8;
                 figure.Reset();
 
@@ -143,9 +143,9 @@ namespace RefereeGame.Game
             endNets[1].Ripple(target, scored ? after : -1f);
 
             // 심판은 페널티 지점 옆에서 키커와 골문을 함께 본다.
-            var eye = new Vector3(-14f, 1.9f, 21f);
+            var eye = new Vector3(-(14f + eyeBack) * mirror, 1.9f, 21f + eyeBack * 0.5f);
             float follow = Mathf.SmoothStep(0, 1, (kick - PenaltyStrike) / (PenaltyResolveTime - PenaltyStrike));
-            var focus = Vector3.Lerp(new Vector3(-4.3f, 0, 23.4f), new Vector3(-5.5f, 0, 26.3f), follow);
+            var focus = Vector3.Lerp(new Vector3(-4.3f * mirror, 0, 23.4f), new Vector3(-5.5f * mirror, 0, 26.3f), follow);
             float turn = scored ? Mathf.SmoothStep(0, 1, (after - 0.9f) / 1f) : 0f;
             focus = Vector3.Lerp(focus, meet, turn);
             Head(eye, focus, 5f, 0, 0, Mathf.Lerp(Mathf.Lerp(46f, 36f, follow), SettledView, turn));
@@ -157,7 +157,7 @@ namespace RefereeGame.Game
             var figure = goalkeepers[1];
             var at = new Vector3(0, 0, OpenPlaySim.GoalZ - 0.1f);
             // 골키퍼는 -z를 보므로 자기 오른쪽(side 1)이 -x다.
-            float side = scored ? -1f : 1f;
+            float side = (scored ? -1f : 1f) * mirror;
             var move = new Vector3(-side * (scored ? 1.1f : 0.45f), 0, 0);
             var back = Vector3.back;
 
@@ -190,7 +190,7 @@ namespace RefereeGame.Game
             }
             // 쳐 낸 공은 골대 옆으로 튀어 나간다.
             float away = Mathf.Clamp01(after / 1f);
-            var loose = Vector3.Lerp(target, new Vector3(-8f, 0.12f, OpenPlaySim.GoalZ - 3f), away);
+            var loose = Vector3.Lerp(target, new Vector3(-8f * mirror, 0.12f, OpenPlaySim.GoalZ - 3f), away);
             loose.y += 1.6f * away * (1f - away);
             return loose;
         }

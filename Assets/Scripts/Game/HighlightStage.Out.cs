@@ -52,41 +52,44 @@ namespace RefereeGame.Game
             if (centreMarks != null) centreMarks.gameObject.SetActive(false);
             float screen = t;
             t = OutClock(t);
+            // 터치라인 장면은 앞뒤를 뒤집어 보여 줄 수 있다. 골라인 장면은 골대가 -z에 있어 그대로다.
+            float zf = situation.GoalLine ? 1f : outFlip;
+            System.Func<Vector3, Vector3> flip = v => new Vector3(v.x, v.y, v.z * zf);
 
             Vector3 at;
-            if (t < KickAt) at = OutFrom;
-            else if (t < TouchAt) at = Vector3.Lerp(OutFrom, OutContact, Part(t, KickAt, TouchAt));
+            if (t < KickAt) at = flip(OutFrom);
+            else if (t < TouchAt) at = Vector3.Lerp(flip(OutFrom), flip(OutContact), Part(t, KickAt, TouchAt));
             else
             {
                 float after = Part(t, TouchAt, EndAt);
-                at = Vector3.Lerp(OutContact, situation.Deflected ? OutBent : OutStraight, after);
+                at = Vector3.Lerp(flip(OutContact), flip(situation.Deflected ? OutBent : OutStraight), after);
                 // 발에 맞은 공은 떠오르며 방향이 꺾인다. 맞지 않으면 낮게 그대로 간다.
                 if (situation.Deflected) at.y += Mathf.Sin(after * Mathf.PI) * 1.1f;
             }
             ball.localPosition = at;
 
             kicker.Reset();
-            var run = Vector3.Lerp(new Vector3(-3f, 0, -1.8f), new Vector3(-1.15f, 0, -0.95f), Part(t, 0, KickAt));
-            kicker.Place(run, OutContact - OutFrom);
+            var run = Vector3.Lerp(new Vector3(-3f, 0, -1.8f * zf), new Vector3(-1.15f, 0, -0.95f * zf), Part(t, 0, KickAt));
+            kicker.Place(run, flip(OutContact - OutFrom));
             if (t < KickAt - 0.2f) kicker.Run(t * 4f, 4f);
             else kicker.Kick(Part(t, KickAt - 0.3f, KickAt + 0.25f));
 
             // 맞고 나갈 때는 발이 공의 길에 닿고, 아니면 한 걸음 비켜 헛발질한다.
             other.Reset();
             // 오른발(몸 중심에서 0.12m 옆, 0.6m 앞)이 공의 위치에 오도록 선다.
-            var facing = new Vector3(-1f, 0, -0.2f).normalized;
+            var facing = new Vector3(-1f, 0, -0.2f * zf).normalized;
             var foot = Quaternion.LookRotation(facing) * new Vector3(0.12f, 0, 0.6f);
-            var stand = OutContact - foot + (situation.Deflected ? Vector3.zero : new Vector3(0.1f, 0, 0.9f));
+            var stand = flip(OutContact) - foot + (situation.Deflected ? Vector3.zero : new Vector3(0.1f, 0, 0.9f * zf));
             stand.y = 0;
             other.Place(stand, facing);
             if (t > TouchAt - 0.35f) other.Kick(Part(t, TouchAt - 0.35f, TouchAt + 0.2f));
             else other.Ready(t);
 
             // 차는 선수가 맞는 순간을 가리지 않게 공의 길 옆에서 본다.
-            var focus = Vector3.Lerp(OutContact, at, 0.35f);
+            var focus = Vector3.Lerp(flip(OutContact), at, 0.35f);
             // 느린 구간에는 조금 당겨 본다.
             float zoom = Part(screen, 0.6f, 1.1f) * (1f - Part(screen, 3.4f, 4f));
-            Head(new Vector3(-1.4f, 1.72f, -4.4f), focus, 13f, 0, 0, Mathf.Lerp(SettledView, 40f, zoom));
+            Head(new Vector3(-1.4f - eyeBack * 0.3f, 1.72f, (-4.4f - eyeBack * 0.4f) * zf), focus, 13f, 0, 0, Mathf.Lerp(SettledView, outZoom, zoom));
         }
     }
 }

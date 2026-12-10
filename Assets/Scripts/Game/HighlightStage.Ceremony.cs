@@ -156,12 +156,12 @@ namespace RefereeGame.Game
         void PoseShot(float t, Side scorer)
         {
             float end = scorer == Side.Attack ? 1f : -1f;   // 득점한 팀이 공격하는 방향
-            var strikeAt = new Vector3(2.75f, 0.12f, end * 19.75f);
-            var impact = new Vector3(-2f, 1.1f, end * (OpenPlaySim.GoalZ + 1.3f));
+            var strikeAt = new Vector3(2.75f * mirror, 0.12f, end * 19.75f);
+            var impact = new Vector3(-shotWide * mirror, shotHeight, end * (OpenPlaySim.GoalZ + 1.3f));
             var aim = impact - strikeAt;
             aim.y = 0;
             aim.Normalize();
-            var meet = new Vector3(1f, 0, end * 21f);
+            var meet = new Vector3(1f * mirror, 0, end * 21f);
             float after = t - GoalShotTime;
 
             for (int i = 0; i < openPlayers.Length; i++)
@@ -169,7 +169,7 @@ namespace RefereeGame.Game
                 var figure = openPlayers[i];
                 bool scored = (i < Size) == (scorer == Side.Attack);
                 var spot = (scored ? ShotScorers : ShotConceding)[i % Size];
-                var set = new Vector3(spot.x, 0, end * spot.y);
+                var set = new Vector3(spot.x * mirror, 0, end * spot.y);
                 figure.Reset();
 
                 if (scored && i % Size == 8)
@@ -228,11 +228,11 @@ namespace RefereeGame.Game
             float follow = Mathf.SmoothStep(0, 1, flight);
             float turn = Mathf.SmoothStep(0, 1, (after - 0.9f) / 1f);
             // 시작할 때는 넓게 잡아 도움닫기하는 선수와 골문이 함께 보인다.
-            var focus = Vector3.Lerp(new Vector3(-0.7f, 0, end * 21.6f), Vector3.Lerp(strikeAt, impact, 0.8f), follow);
+            var focus = Vector3.Lerp(new Vector3(-0.7f * mirror, 0, end * 21.6f), Vector3.Lerp(strikeAt, impact, 0.8f), follow);
             focus = Vector3.Lerp(focus, meet, turn);
             // 날아가는 동안 골망 쪽으로 당겨 보고, 고개를 돌리며 평소 화각으로 돌아온다.
             float view = Mathf.Lerp(Mathf.Lerp(52f, 34f, follow), SettledView, turn);
-            Head(new Vector3(-9f, 1.72f, end * 16f), focus, Mathf.Lerp(4f, 7f, turn), 0, 0, view);
+            Head(new Vector3(-9f * mirror, 1.72f, end * (16f + eyeBack)), focus, Mathf.Lerp(4f, 7f, turn), 0, 0, view);
         }
 
         // 실점한 골키퍼는 공을 보고 준비하다가 반대쪽으로 몸을 날려 넘어진다.
@@ -244,8 +244,8 @@ namespace RefereeGame.Game
             float dive = Mathf.Clamp01((t - StrikeTime - 0.15f) / 0.55f);
             float drop = Mathf.SmoothStep(0, 1, (t - StrikeTime - 0.7f) / 0.4f);
             figure.Reset();
-            figure.Place(at + new Vector3(1.1f * dive, -0.4f * drop, 0), facing);
-            if (dive > 0) figure.Dive(dive, -end);
+            figure.Place(at + new Vector3(1.1f * mirror * dive, -0.4f * drop, 0), facing);
+            if (dive > 0) figure.Dive(dive, -end * mirror);
             else figure.Set(t);
         }
 
