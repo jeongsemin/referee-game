@@ -127,7 +127,7 @@ namespace RefereeGame.Game
         }
 
         // ── 화면 전환 ──
-        // 득점 뒤와 후반 시작에는 선수들이 멀리 옮겨 가므로, 화면이 어두운 사이에 바꾼다.
+        // 선수들이 멀리 옮겨 가거나 화면의 선수 구성이 바뀔 때는, 화면이 어두운 사이에 바꾼다.
 
         const float FadeOut = 0.35f, FadeHold = 0.15f, FadeIn = 0.45f;
         System.Action pendingCut;
@@ -137,9 +137,10 @@ namespace RefereeGame.Game
 
         void CutTo(System.Action change)
         {
-            if (Cutting) return;
+            if (pendingCut != null) return;
+            // 앞 전환이 밝아지는 중이면 지금의 어둡기에서 이어서 어두워진다.
+            cutTime = Cutting ? FadeOut * Darkness() : 0f;
             pendingCut = change;
-            cutTime = 0;
         }
 
         void UpdateCut()
@@ -156,13 +157,17 @@ namespace RefereeGame.Game
             if (cutTime >= FadeOut + FadeHold + FadeIn) cutTime = -1f;
         }
 
+        float Darkness()
+        {
+            return cutTime < FadeOut ? cutTime / FadeOut : 1f - Mathf.Clamp01((cutTime - FadeOut - FadeHold) / FadeIn);
+        }
+
         void DrawCut()
         {
             if (!Cutting) return;
-            float dark = cutTime < FadeOut ? cutTime / FadeOut : 1f - Mathf.Clamp01((cutTime - FadeOut - FadeHold) / FadeIn);
             var keep = GUI.color;
             GUI.matrix = Matrix4x4.identity;
-            Dot(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, dark));
+            Dot(new Rect(0, 0, Screen.width, Screen.height), new Color(0, 0, 0, Darkness()));
             GUI.color = keep;
         }
 
@@ -206,12 +211,12 @@ namespace RefereeGame.Game
             FlowPanel(match.League.Name + "   " + RedTeam + " (빨강·" + Tactic.Of(Side.Attack).ShortName + ")  대  "
                 + BlueTeam + " (파랑·" + Tactic.Of(Side.Defence).ShortName + ")\n"
                 + "당신이 주심입니다. 판정 장면 " + match.Scenarios.Count + "개, 평점 " + match.League.PassRating + " 이상이면 통과합니다.",
-                "주장 부르기", () =>
+                "주장 부르기", () => CutTo(() =>
                 {
                     flow.CallCaptains();
                     sceneTime = 0;
                     tossedAt = -1;
-                });
+                }));
         }
 
         void DrawCoinToss()
@@ -230,11 +235,11 @@ namespace RefereeGame.Game
             string winner = TeamName(flow.TossWinner);
             FlowPanel((flow.Heads ? "앞면" : "뒷면") + "입니다. " + winner + " 승리, "
                 + (flow.WinnerTakesKickoff ? "킥오프를 선택했습니다." : "진영을 선택했습니다.")
-                + "\n" + TeamName(flow.KickoffTeam) + "의 킥오프로 시작합니다.", "선수 위치로", () =>
+                + "\n" + TeamName(flow.KickoffTeam) + "의 킥오프로 시작합니다.", "선수 위치로", () => CutTo(() =>
                 {
                     flow.TakePositions();
                     ShowKickoff();
-                });
+                }));
         }
 
         void DrawKickoff()

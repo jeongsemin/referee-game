@@ -58,10 +58,27 @@ namespace RefereeGame.Game
         /// <summary>장면의 첫 자리까지 가는 데 걸리는 시간. 0이면 곧바로 보인다.</summary>
         public float ArrivalSeconds { get; private set; }
 
+        /// <summary>가장 멀리서 오는 선수의 거리.</summary>
+        public float ArrivalDistance { get; private set; }
+
+        /// <summary>화면이 어두운 사이에 장면 자리로 옮길 때, 뛰어 들어오는 모습을 생략한다.</summary>
+        public void SkipArrival()
+        {
+            if (ArrivalSeconds <= 0) return;
+            // 주변 선수는 Pose가 자리를 다시 잡지 않으므로 여기서 직접 옮긴다.
+            for (int i = 0; i < openPlayers.Length; i++)
+            {
+                openPlayers[i].Root.localPosition = toAt[i];
+                openPlayers[i].Root.localRotation = toFacing[i];
+            }
+            ArrivalSeconds = 0;
+        }
+
         /// <summary>LoadScene 뒤에 불러, 장면 첫 순간의 자리를 읽고 걸리는 시간을 정한다.</summary>
         public void PrepareArrival()
         {
             ArrivalSeconds = 0;
+            ArrivalDistance = 0;
             if (!hasFrom) return;
             Pose(0);
             float far = 0;
@@ -73,6 +90,7 @@ namespace RefereeGame.Game
                 if (fromSpots[i].Has) far = Mathf.Max(far, Flat(fromSpots[i].At, toAt[i]));
             }
             toBall = ball.localPosition;
+            ArrivalDistance = far;
             ArrivalSeconds = Mathf.Clamp(far / TransitionSpeed, 1.2f, 3.5f);
         }
 

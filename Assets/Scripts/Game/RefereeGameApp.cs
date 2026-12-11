@@ -95,8 +95,8 @@ namespace RefereeGame.Game
             }
             else if (phase == Phase.Positioning)
             {
-                // 일반 진행에서 장면 자리로 선수들이 뛰어 들어온다.
-                arrivalTime += Time.deltaTime;
+                // 일반 진행에서 장면 자리로 선수들이 뛰어 들어온다. 화면을 전환할 때는 어두워질 때까지 멈춰 있는다.
+                if (!Cutting) arrivalTime += Time.deltaTime;
                 stage.PoseArrival(arrivalTime, Position.Far);
             }
             else if (phase == Phase.Deciding && !reviewing && match.League.DecisionSeconds > 0 && !match.StreamerMode)
@@ -149,6 +149,13 @@ namespace RefereeGame.Game
             card = Card.None;
             reviewing = false;
             phase = Phase.Positioning;
+            // 멀리 있는 선수가 있으면 지금 화면을 둔 채 어두워졌다가, 장면 자리에서 시작한다.
+            if (stage.ArrivalDistance > HighlightStage.FarReturn)
+                CutTo(() =>
+                {
+                    stage.SkipArrival();
+                    stage.PoseArrival(0, Position.Far);
+                });
         }
 
         void Play(float playbackSpeed, bool replay)
@@ -249,7 +256,7 @@ namespace RefereeGame.Game
             switch (phase)
             {
                 case Phase.Menu: DrawMenu(); break;
-                case Phase.Positioning: DrawPositioning(); break;
+                case Phase.Positioning: if (!Cutting) DrawPositioning(); break;
                 case Phase.Watching: DrawWatching(); break;
                 case Phase.Deciding: DrawDeciding(); break;
                 case Phase.Protest: DrawProtest(); break;
