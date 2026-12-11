@@ -20,6 +20,7 @@ namespace RefereeGame.Game
             sceneCount = 0;
             openTime = 0;
             cheerUntil = 0;
+            holding = false;
             stage.SetSentOff(0, 0);
             restarting = false;
             pendingCut = null;
@@ -34,6 +35,8 @@ namespace RefereeGame.Game
         // 판정 장면이 아닌 화면으로 돌아간다.
         void ShowField()
         {
+            holding = false;
+            notice = null;   // 다음에 그릴 때 안내 시간을 새로 잰다.
             stage.BeginReturn();
             ApplySendOffs();
             stage.LoadOpenPlay();
@@ -42,8 +45,29 @@ namespace RefereeGame.Game
             phase = Phase.Flow;
         }
 
+        bool holding;   // 화면이 어두워지는 동안 장면을 멈춰 둔다
+
+        // 판정 장면에서 돌아간다. 멀리 있는 선수가 있으면 뛰어 돌아가는 대신 화면을 전환한다.
+        void ReturnToField()
+        {
+            if (stage.ReturnDistance(openTime) <= HighlightStage.FarReturn)
+            {
+                ShowField();
+                return;
+            }
+            holding = true;
+            phase = Phase.Flow;
+            CutTo(() =>
+            {
+                ShowField();
+                stage.SkipReturn();
+                stage.PoseOpenPlay(openTime);
+            });
+        }
+
         void UpdateFlow()
         {
+            if (holding) return;
             sceneTime += Time.deltaTime;
             if (flow.Stage == Stage.Intro) stage.PoseIntro(sceneTime);
             else if (flow.Stage == Stage.CoinToss) stage.PoseCoinToss(sceneTime, tossedAt < 0 ? -1 : sceneTime - tossedAt, flow.Heads);
@@ -336,7 +360,7 @@ namespace RefereeGame.Game
             FlowPanel("골키퍼가 막았습니다. " + RedTeam + " 페널티킥 실축.", "경기 계속", () =>
             {
                 flow.TakePenalty();
-                ShowField();
+                ReturnToField();
             });
         }
 
@@ -368,7 +392,7 @@ namespace RefereeGame.Game
             if (flow.Home != home) Cheer(Side.Attack);
             if (flow.Stage == Stage.Penalty) ShowPenalty();
             else if (flow.Stage == Stage.Goal) ShowGoal();
-            else ShowField();
+            else ReturnToField();
         }
 
         void FinishMatch()
@@ -406,11 +430,13 @@ namespace RefereeGame.Game
                 case Stage.OpenPlay:
                     if (restarting)
                     {
+                        notice = flow.Event;
+                        noticeAt = Time.time;
                         Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(flow.Event, label));
                         break;
                     }
                     DrawMap();
-                    Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(flow.Event ?? "경기 진행 중", label));
+                    Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(Notice(), label));
                     // 스트리머 모드에서만 일반 진행을 건너뛸 수 있다.
                     if (match.StreamerMode)
                         Panel(new Rect(910, 634, 240, 66), () => { if (Button("건너뛰기")) flow.Tick(flow.BridgeSeconds); });
@@ -478,6 +504,21 @@ namespace RefereeGame.Game
         {
             GUI.color = color;
             GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        }
+
+        const float NoticeSeconds = 4f;
+        string notice;
+        float noticeAt;
+
+        // 일반 진행 아래의 안내. 새 소식은 몇 초만 보여 주고 "경기 진행 중"으로 돌아간다.
+        string Notice()
+        {
+            if (flow.Event != notice)
+            {
+                notice = flow.Event;
+                noticeAt = Time.time;
+            }
+            return notice != null && Time.time - noticeAt < NoticeSeconds ? notice : "경기 진행 중";
         }
 
         void FlowPanel(string text, string action, System.Action act)

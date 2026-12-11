@@ -69,6 +69,32 @@ namespace RefereeGame.Game
             kickoffView = camera.fieldOfView;
         }
 
+        /// <summary>뛰어 돌아가기에 먼 거리. 이보다 멀면 전력 질주보다 훨씬 빨라지므로 화면을 전환한다.</summary>
+        public const float FarReturn = 3.5f * TransitionSpeed;
+
+        /// <summary>지금 보이는 자리에서 일반 진행의 자리까지, 가장 멀리 가야 하는 선수의 거리.</summary>
+        public float ReturnDistance(float t)
+        {
+            if (openPlay == null || openPlayers == null) return float.MaxValue;
+            var frame = openPlay.At(t);
+            float far = 0;
+            for (int i = 0; i < openPlayers.Length; i++)
+            {
+                var root = openPlayers[i].Root;
+                if (!root.gameObject.activeInHierarchy || IsSentOff(openPlayers[i])) continue;
+                far = Mathf.Max(far, Flat(root.localPosition, new Vector3(frame.Players[i].X, 0, frame.Players[i].Z)));
+            }
+            return far;
+        }
+
+        /// <summary>화면이 어두운 사이에 자리를 바꿀 때, 선수·골키퍼·시점이 옮겨 가는 모습을 생략한다.</summary>
+        public void SkipReturn()
+        {
+            returning = false;
+            keepersReturning = false;
+            leavingKickoff = false;
+        }
+
         public void PoseOpenPlay(float t)
         {
             if (openPlay == null) StartOpenPlay();
