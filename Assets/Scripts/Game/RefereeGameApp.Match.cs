@@ -102,7 +102,16 @@ namespace RefereeGame.Game
                 stage.PoseOpenPlay(openTime);
             }
             // 건너뛰기 버튼으로 바뀐 경우도 화면이 아직 아웃 장면이 아니므로 여기서 잡는다.
-            if (flow.Stage == Stage.Out && shownOut != flow.Out) ShowOut();
+            // 선수 배치가 한순간에 바뀌므로 화면이 어두운 사이에 아웃 장면으로 간다.
+            if (flow.Stage == Stage.Out && shownOut != flow.Out)
+            {
+                holding = true;
+                CutTo(() =>
+                {
+                    holding = false;
+                    ShowOut();
+                });
+            }
             if (flow.Away != away) Cheer(Side.Defence);
             if (flow.Home != home) Cheer(Side.Attack);
             if (flow.Stage == Stage.Scene) NextHighlight();

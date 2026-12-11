@@ -49,8 +49,9 @@ namespace RefereeGame.Game
             for (int i = 0; i < OpenPlaySim.Count; i++)
             {
                 var at = openPlayers[i].Root.localPosition;
-                start[i, 0] = Mathf.Clamp(at.x, OpenPlaySim.MinX, OpenPlaySim.MaxX);
-                start[i, 1] = Mathf.Clamp(at.z, -OpenPlaySim.MaxZ, OpenPlaySim.MaxZ);
+                // 일반 진행의 구역 밖이어도 서 있는 자리 그대로 시작한다.
+                start[i, 0] = at.x;
+                start[i, 1] = at.z;
             }
             // 스로인과 골킥은 재개한 팀이, 코너킥은 걷어 낸 수비 쪽이 공을 받는다.
             var receiving = restartCall == Restart.Corner ? (restartTeam == Side.Attack ? Side.Defence : Side.Attack) : restartTeam;
@@ -274,13 +275,14 @@ namespace RefereeGame.Game
             if (!goalKick) JogBack(taker, t, strikeFrom, heading);
         }
 
-        // 던지거나 찬 선수는 선 밖에 있으므로, 공이 떠난 뒤 일반 진행이 다룰 수 있는 경기장 안으로 뛰어 들어온다.
+        // 던지거나 찬 선수는 선 밖에 있으므로, 공이 떠난 뒤 경기장 안으로 뛰어 들어온다.
         void JogBack(PlayerFigure taker, float t, Vector3 stood, Vector3 heading)
         {
             float start = RestartAct + 0.45f;
             if (t <= start) return;
             stood.y = 0;
-            var inside = new Vector3(Mathf.Clamp(stood.x, OpenPlaySim.MinX, OpenPlaySim.MaxX), 0, Mathf.Clamp(stood.z, -OpenPlaySim.MaxZ, OpenPlaySim.MaxZ));
+            float wide = TouchX - 1.5f, deep = OpenPlaySim.GoalZ - 1.5f;
+            var inside = new Vector3(Mathf.Clamp(stood.x, -wide, wide), 0, Mathf.Clamp(stood.z, -deep, deep));
             float length = Flat(stood, inside);
             if (length < 0.05f) return;
             float k = Mathf.Clamp01((t - start) / (RestartSeconds - start));

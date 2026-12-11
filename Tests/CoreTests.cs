@@ -491,6 +491,21 @@ static class CoreTests
         var cached = sim.At(77.7f);
         Check(again.BallX == cached.BallX && again.Players[5].Z == cached.Players[5].Z, "같은 시각은 항상 같은 장면");
 
+        // 구역 밖(터치라인 쪽)에서 시작한 선수는 끌려 들어오지 않고 걸어 들어온다.
+        var edge = (float[,])kickoff.Clone();
+        edge[3, 0] = -25f; edge[12, 0] = 25f;
+        var wide = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, edge, 8);
+        bool walked = wide.At(0).Players[3].X == -25f && wide.At(0).Players[12].X == 25f;
+        PlayFrame trail = wide.At(0);
+        for (float t = 0.05f; t < 10f; t += 0.05f)
+        {
+            var f = wide.At(t);
+            foreach (int i in new[] { 3, 12 }) walked &= Math.Abs(f.Players[i].X - trail.Players[i].X) < 0.5f;
+            trail = f;
+        }
+        walked &= trail.Players[3].X >= OpenPlaySim.MinX && trail.Players[12].X <= OpenPlaySim.MaxX;
+        Check(walked, "구역 밖에서 시작한 선수가 걸어 들어옴");
+
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         return failures;
     }

@@ -315,8 +315,9 @@ namespace RefereeGame.Core
             for (int j = 0; j < Count; j++)
                 if (j != i && !absent[j]) Push(ref newX, ref newZ, now.Players[j].X, now.Players[j].Z, 1.1f, 0.03f);
             Push(ref newX, ref newZ, now.RefereeX, now.RefereeZ, RefereeSpace, 0.15f);
-            q.X = Clamp(newX, MinX, MaxX);
-            q.Z = Clamp(newZ, -MaxZ, MaxZ);
+            // 구역 밖에서 출발한 선수(스로인을 받던 선수 등)는 끌어다 놓지 않고 걸어 들어오게 한다.
+            q.X = Clamp(newX, Math.Min(MinX, p.X), Math.Max(MaxX, p.X));
+            q.Z = Clamp(newZ, Math.Min(-MaxZ, p.Z), Math.Max(MaxZ, p.Z));
             q.Stride = p.Stride + q.Speed * Step / Effort(q.Speed);
             q.Kick = i == kicker && sinceKick < KickLength * 0.55f ? 0.45f + sinceKick / KickLength
                 : i == now.Holder && !now.InFlight && tactic.HoldTime - held < KickLength * 0.45f ? 0.45f - (tactic.HoldTime - held) / KickLength
