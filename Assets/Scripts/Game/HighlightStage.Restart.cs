@@ -33,7 +33,8 @@ namespace RefereeGame.Game
             restartFrom = openTime;
             // 홍룡은 -z 골을, 청해는 +z 골을 지킨다.
             restartEnd = situation.Defending == Side.Attack ? -1f : 1f;
-            restartSide = situation.Kicker == Side.Attack ? 1f : -1f;
+            // 골라인 아웃은 아웃 장면에서 공이 나간 골대의 왼쪽·오른쪽에서 재개한다.
+            restartSide = situation.GoalLine ? -restartEnd * outFlip : situation.Kicker == Side.Attack ? 1f : -1f;
             restartAlong = Mathf.Clamp(openPlay.At(openTime).BallZ, -20f, 20f);
             // 던지거나 찬 선수가 경기장 안으로 뛰어 들어올 시간이 필요하다 (골킥은 골키퍼라 그대로 선다).
             RestartSeconds = RestartAct + Flight + (call == Restart.GoalKick ? 1f : 1.5f);

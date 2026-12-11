@@ -52,8 +52,10 @@ namespace RefereeGame.Game
             if (centreMarks != null) centreMarks.gameObject.SetActive(false);
             float screen = t;
             t = OutClock(t);
-            // 터치라인 장면은 앞뒤를 뒤집어 보여 줄 수 있다. 골라인 장면은 골대가 -z에 있어 그대로다.
-            float zf = situation.GoalLine ? 1f : outFlip;
+            // 장면마다 앞뒤를 뒤집어 보여 줄 수 있다. 골라인 장면은 골대도 함께 반대쪽으로 간다.
+            // 어느 쪽인지는 정답과 상관없이 정해진다.
+            float zf = outFlip;
+            goalFrame.localScale = new Vector3(1, 1, zf);
             System.Func<Vector3, Vector3> flip = v => new Vector3(v.x, v.y, v.z * zf);
 
             Vector3 at;

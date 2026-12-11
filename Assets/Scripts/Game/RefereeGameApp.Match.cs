@@ -312,10 +312,16 @@ namespace RefereeGame.Game
         {
             var situation = flow.Out;
             flow.JudgeOut(call);
-            ShowRestart(call, situation);
-            // 코너 선언의 팔은 키커를 가리지 않게 차기 전에 내린다.
-            if (call == Restart.Corner) hands.Show(Gesture.ArmUp, 1f);
-            else hands.Show(Gesture.PointFoul);
+            // 아웃 장면과 재개 장면은 자리가 달라서 화면이 어두운 사이에 바꾼다.
+            holding = true;
+            CutTo(() =>
+            {
+                holding = false;
+                ShowRestart(call, situation);
+                // 코너 선언의 팔은 키커를 가리지 않게 차기 전에 내린다.
+                if (call == Restart.Corner) hands.Show(Gesture.ArmUp, 1f);
+                else hands.Show(Gesture.PointFoul);
+            });
         }
 
         bool restarting;   // 아웃 판정 뒤 스로인·코너킥·골킥을 보여 주는 중
