@@ -11,6 +11,10 @@ namespace RefereeGame.Core
         /// <summary>차는 동작의 진행(0~1). 0.45가 공을 맞히는 순간, 0이면 차지 않는다.</summary>
         public float Kick;
         public bool Absent;     // 퇴장당해 경기에 없음
+        /// <summary>공을 받는 동작의 진행(0~1). 0.6이 공이 닿는 순간, 0이면 받지 않는다.</summary>
+        public float Receive;
+        /// <summary>차거나 받는 패스의 세기(0~1). 짧게 미는 패스는 0, 멀리 띄우는 패스는 1에 가깝다.</summary>
+        public float Power;
         public float Speed { get { return (float)Math.Sqrt(VelocityX * VelocityX + VelocityZ * VelocityZ); } }
     }
 
@@ -18,6 +22,8 @@ namespace RefereeGame.Core
     {
         public PlayerState[] Players = new PlayerState[OpenPlaySim.Count];
         public float BallX, BallZ;
+        /// <summary>공이 땅에서 뜬 높이(m). 먼 패스는 떠서 날아간다.</summary>
+        public float BallLift;
         public int Holder;      // 공을 가졌거나 받을 선수
         public bool InFlight;
         /// <summary>심판의 위치. 공을 따라 뛰며 선수들은 심판을 피한다.</summary>
@@ -47,7 +53,7 @@ namespace RefereeGame.Core
 
         // 계산 중인 상태
         int pass;               // 이번 공격에서 몇 번째 패스인가
-        float held, flight, flightTime, fromX, fromZ, sinceTurnover = 100f, sinceKick = 100f;
+        float held, flight, flightTime, fromX, fromZ, sinceTurnover = 100f, sinceKick = 100f, passPower;
         int kicker = -1;
         readonly bool[] absent = new bool[Count];
 
@@ -148,6 +154,8 @@ namespace RefereeGame.Core
                 float part = Math.Min(1f, flight / flightTime);
                 next.BallX = Mix(fromX, now.Players[now.Holder].X, part);
                 next.BallZ = Mix(fromZ, now.Players[now.Holder].Z, part);
+                // 짧은 패스는 땅으로 구르고, 먼 패스는 포물선으로 뜬다.
+                next.BallLift = passPower > 0.3f ? (0.4f + 2.6f * passPower) * 4f * part * (1f - part) : 0f;
                 if (part >= 1f)
                 {
                     next.InFlight = false;
@@ -170,6 +178,7 @@ namespace RefereeGame.Core
                     float dx = now.Players[receiver].X - fromX, dz = now.Players[receiver].Z - fromZ;
                     flightTime = Math.Max(0.35f, (float)Math.Sqrt(dx * dx + dz * dz) / tactic.PassSpeed);
                     flight = 0;
+                    passPower = Clamp((float)Math.Sqrt(dx * dx + dz * dz) / 22f - 0.25f, 0f, 1f);
                     next.Holder = receiver;
                     next.InFlight = true;
                 }
@@ -322,6 +331,14 @@ namespace RefereeGame.Core
             q.Kick = i == kicker && sinceKick < KickLength * 0.55f ? 0.45f + sinceKick / KickLength
                 : i == now.Holder && !now.InFlight && tactic.HoldTime - held < KickLength * 0.45f ? 0.45f - (tactic.HoldTime - held) / KickLength
                 : 0;
+            // 공이 다가오면 받을 준비를 하고, 닿은 뒤 잠깐 다듬는다.
+            q.Receive = 0;
+            if (i == now.Holder)
+            {
+                if (now.InFlight) q.Receive = flight / flightTime > 0.6f ? (Math.Min(1f, flight / flightTime) - 0.6f) / 0.4f * 0.6f : 0;
+                else if (held < 0.35f) q.Receive = 0.6f + held / 0.35f * 0.4f;
+            }
+            q.Power = q.Kick >= 0.45f || q.Receive > 0 ? passPower : 0;
             next.Players[i] = q;
         }
 

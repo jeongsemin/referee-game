@@ -81,6 +81,7 @@ namespace RefereeGame.Game
                 if (Mathf.Abs(ballAt.z - z) < 20f) keeperFigure.Set(t);
                 else if (speed > 1.2f) keeperFigure.Run(t * speed * OpenPlaySim.Effort(speed), speed);
                 else keeperFigure.Idle(t, Stance.Relaxed, 1f);
+                keeperFigure.Look(ballAt, 0.9f, Time.deltaTime);
             }
             BlendKeepers(t);
         }

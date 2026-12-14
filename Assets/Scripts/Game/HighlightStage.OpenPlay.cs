@@ -101,7 +101,7 @@ namespace RefereeGame.Game
             var frame = openPlay.At(t);
             OpenFrame = frame;
             ShowCentreMarks();
-            var ballAt = new Vector3(frame.BallX, 0.12f, frame.BallZ);
+            var ballAt = new Vector3(frame.BallX, 0.12f + frame.BallLift, frame.BallZ);
             ball.localPosition = ballAt;
 
             // 판정 장면에서 돌아온 직후에는 장면의 자리에서 일반 진행의 자리로 뛰어 돌아온다.
@@ -168,7 +168,13 @@ namespace RefereeGame.Game
                     // 경기 중에는 몸 풀기 없이, 멈춘 정도에 따라 쉬는 자세만 섞는다.
                     figure.Idle(t, figure.RestStance, Mathf.Clamp01((0.6f - speed) / 0.4f));
                 }
-                if (state.Kick > 0) figure.Kick(state.Kick);
+                if (state.Kick > 0) figure.Kick(state.Kick, state.Power, true);
+                if (state.Receive > 0) figure.Receive(state.Receive, state.Power);
+                // 공을 보고, 빠르게 달릴 때는 가는 쪽도 본다.
+                var gaze = ballAt;
+                if (speed > 4.5f && i != frame.Holder)
+                    gaze = Vector3.Lerp(ballAt, at + new Vector3(state.VelocityX, 0, state.VelocityZ).normalized * 8f + Vector3.up * 1.4f, 0.55f);
+                figure.Look(gaze, 0.85f, Time.deltaTime);
             }
 
             PoseKeepers(t, ballAt);

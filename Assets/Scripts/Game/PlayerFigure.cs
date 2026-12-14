@@ -10,7 +10,7 @@ namespace RefereeGame.Game
     public sealed class PlayerFigure
     {
         public readonly Transform Root;
-        readonly Transform body, chest, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow;
+        readonly Transform body, chest, head, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow;
 
         public readonly RunStyle Style;
         /// <summary>바닥에 내려간 정도(0~1). 일어나는 동작을 이어 그릴 때 쓴다.</summary>
@@ -22,6 +22,9 @@ namespace RefereeGame.Game
         /// <summary>서 있을 때 즐겨 취하는 자세.</summary>
         public readonly Stance RestStance;
         float bank;   // 방향을 바꾸는 빠르기(도/초). 몸이 도는 쪽으로 기운다.
+        float lastSpeed, accel;   // 가속과 감속(m/s²). 몸이 쏠리는 데 쓴다.
+        float headYaw, headPitch;
+        readonly bool leftFooted;
 
         public PlayerFigure(Transform parent, Color shirt, Color shorts, int number)
         {
@@ -37,6 +40,7 @@ namespace RefereeGame.Game
             twistScale = 0.75f + 0.5f * Trait(seed, 7);
             leanBias = -3f + 7f * Trait(seed, 8);
             float rest = Trait(seed, 9);
+            leftFooted = Trait(seed, 10) < 0.2f;
             RestStance = rest < 0.4f ? Stance.Relaxed : rest < 0.7f ? Stance.HandsOnHips : Stance.HandsBack;
             Root = new GameObject("Player " + number).transform;
             Root.SetParent(parent, false);
@@ -44,6 +48,7 @@ namespace RefereeGame.Game
             body.SetParent(Root, false);
 
             chest = Joint(body, new Vector3(0, 1.05f, 0));   // 허리 위. 골반과 따로 비틀고 숙인다.
+            head = Joint(chest, new Vector3(0, 0.5f, 0));   // 목 위. 시선을 따라 따로 돈다.
             leftLeg = Joint(body, new Vector3(-0.12f, 0.86f, 0));
             rightLeg = Joint(body, new Vector3(0.12f, 0.86f, 0));
             leftKnee = Joint(leftLeg, new Vector3(0, -0.42f, 0));
@@ -53,7 +58,7 @@ namespace RefereeGame.Game
             leftElbow = Joint(leftArm, new Vector3(0, -0.3f, 0));
             rightElbow = Joint(rightArm, new Vector3(0, -0.3f, 0));
 
-            PlayerSkin.Attach(Root, body, chest, new[] { leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow },
+            PlayerSkin.Attach(Root, body, chest, head, new[] { leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow },
                               number, shirt, shorts, variation);
         }
 
@@ -105,6 +110,7 @@ namespace RefereeGame.Game
             body.localPosition = Vector3.zero;
             body.localRotation = Quaternion.identity;
             chest.localRotation = Quaternion.identity;
+            head.localRotation = Quaternion.identity;
             leftLeg.localRotation = rightLeg.localRotation = Quaternion.identity;
             leftKnee.localRotation = rightKnee.localRotation = Quaternion.identity;
             leftArm.localRotation = rightArm.localRotation = Quaternion.identity;
@@ -126,20 +132,27 @@ namespace RefereeGame.Game
             float turn = Mathf.Cos(phase);
             float amount = effort * variation;
 
+            // 속도가 바뀌는 정도로 몸이 쏠린다: 속도를 올릴 때는 숙이고, 줄일 때는 젖히며 무릎을 굽혀 버틴다.
+            float dt = Time.deltaTime;
+            if (dt > 0f && dt < 0.25f)
+                accel = Mathf.Lerp(accel, Mathf.Clamp((speed - lastSpeed) / dt, -9f, 9f), 1f - Mathf.Exp(-7f * dt));
+            lastSpeed = speed;
+            float brake = Mathf.Clamp01(-accel / 5f);
+
             // 걷기·조깅·질주를 속도에 따라 이어서 섞는다. 걸을 때는 무릎과 팔을 덜 쓰고 상체를 세운다.
             float walk = 1f - Mathf.SmoothStep(0, 1, (speed - 1.8f) / 1.4f);
             float sprint = Mathf.SmoothStep(0, 1, (speed - 4.6f) / 2.2f);
             float gate = Mathf.SmoothStep(0, 1, (speed - 0.5f) / 1.1f);   // 거의 멈추면 동작도 0으로
             amount *= gate;
 
-            float lean = (s.Lean * 1.4f * amount * Mathf.Lerp(1f, 0.3f, walk) * (1f + 0.2f * sprint)) + leanBias * gate * (1f - 0.5f * walk);
+            float lean = (s.Lean * 1.4f * amount * Mathf.Lerp(1f, 0.3f, walk) * (1f + 0.2f * sprint)) + leanBias * gate * (1f - 0.5f * walk) + Mathf.Clamp(accel * 1.1f, -7f, 4f) * gate;
             // 방향을 바꾸는 쪽으로 몸이 기운다.
             float roll = -Mathf.Clamp(bank * 0.03f, -9f, 9f) * Mathf.Clamp01(speed / 5f);
             float twist = s.Twist * twistScale;
             // 골반과 어깨는 반대로 비틀고, 디딘 발 쪽으로 몸이 살짝 기운다.
             body.localRotation = Quaternion.Euler(lean, wave * twist * 0.7f * amount * Mathf.Lerp(1f, 0.7f, walk), turn * 3f * amount + roll);
             chest.localRotation = Quaternion.Euler(6f * amount * Mathf.Lerp(1f, 0.3f, walk) + Mathf.Abs(turn) * 4f * amount, -wave * twist * 2.2f * amount * Mathf.Lerp(1f, 0.7f, walk), -turn * 3f * amount - roll * 0.5f);
-            body.localPosition = new Vector3(0, wave * wave * s.Bounce * 1.6f * amount * bounceScale * Mathf.Lerp(1f, 0.4f, walk), 0);
+            body.localPosition = new Vector3(0, wave * wave * s.Bounce * 1.6f * amount * bounceScale * Mathf.Lerp(1f, 0.4f, walk) - 0.035f * brake * gate, 0);
 
             // 다리는 몸통의 자식이라 상체 기울기를 빼 준다. 음수가 앞쪽.
             float lift = s.KneeLift * 1.2f * amount * kneeScale * Mathf.Lerp(1f, 0.62f, walk) * (1f + 0.1f * sprint);
@@ -147,7 +160,7 @@ namespace RefereeGame.Game
             rightLeg.localRotation = Quaternion.Euler(Hip(-wave, lift) - lean, 0, 0);
             // 다리를 앞으로 가져오는 동안 뒤꿈치를 접어 올린다.
             float heel = Mathf.Min(135f, s.HeelKick * 1.15f * amount * kneeScale * Mathf.Lerp(1f, 0.68f, walk));
-            float bend = Mathf.Lerp(12f, 8f, walk);
+            float bend = Mathf.Lerp(12f, 8f, walk) + 12f * brake * gate;
             leftKnee.localRotation = Quaternion.Euler(bend + Mathf.Max(0, turn) * (heel - bend), 0, 0);
             rightKnee.localRotation = Quaternion.Euler(bend + Mathf.Max(0, -turn) * (heel - bend), 0, 0);
 
@@ -160,6 +173,23 @@ namespace RefereeGame.Game
             float elbow = s.Elbow * amount * elbowScale * Mathf.Lerp(1f, 0.45f, walk);
             leftElbow.localRotation = Quaternion.Euler(-elbow * (1f - 0.35f * wave), 0, 0);
             rightElbow.localRotation = Quaternion.Euler(-elbow * (1f + 0.35f * wave), 0, 0);
+        }
+
+        /// <summary>
+        /// 머리를 target(무대 좌표) 쪽으로 돌린다. 몸이 향한 방향에서 너무 꺾이지 않게 제한하고, 천천히 따라간다.
+        /// 몸의 자세를 다 잡은 뒤에 부른다. amount는 얼마나 따라갈지(0~1).
+        /// </summary>
+        public void Look(Vector3 target, float amount, float dt)
+        {
+            var world = Root.parent != null ? Root.parent.TransformPoint(target) : target;
+            var dir = chest.InverseTransformDirection(world - head.position);
+            float flat = Mathf.Sqrt(dir.x * dir.x + dir.z * dir.z);
+            float yaw = dir.z < 0 && flat < 0.01f ? 0f : Mathf.Clamp(Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg, -75f, 75f);
+            float pitch = Mathf.Clamp(-Mathf.Atan2(dir.y, flat) * Mathf.Rad2Deg, -35f, 32f);
+            float follow = dt > 0 ? 1f - Mathf.Exp(-9f * Mathf.Min(dt, 0.1f)) : 0f;
+            headYaw = Mathf.Lerp(headYaw, yaw * amount, follow);
+            headPitch = Mathf.Lerp(headPitch, pitch * amount, follow);
+            head.localRotation = Quaternion.Euler(headPitch, headYaw, 0);
         }
 
         // swing 1이면 다리가 가장 앞, -1이면 가장 뒤. 뒤로는 덜 뻗는다.
@@ -313,18 +343,56 @@ namespace RefereeGame.Game
         /// <summary>
         /// 오른발 차기. progress 0→1: 뒤로 당기고(0.45), 휘둘러 맞히고, 끝까지 뻗는다. 달리기 자세 위에 겹쳐 쓴다.
         /// </summary>
-        public void Kick(float progress)
+        public void Kick(float progress) { Kick(progress, 0.7f, false); }
+
+        /// <summary>
+        /// power가 낮으면 발 안쪽으로 가볍게 밀고, 높으면 몸을 젖혀 크게 휘두른다. 맞히기 전까지는 같은 동작이라 이어진다.
+        /// natural이면 이 선수의 주발로 찬다.
+        /// </summary>
+        public void Kick(float progress, float power, bool natural)
         {
             if (progress <= 0 || progress >= 1) return;
+            bool left = natural && leftFooted;
+            var kickLeg = left ? leftLeg : rightLeg;
+            var kickKnee = left ? leftKnee : rightKnee;
+            var plantKnee = left ? rightKnee : leftKnee;
+            var plantArm = left ? rightArm : leftArm;
+            var swingArm = left ? leftArm : rightArm;
+            float side = left ? -1f : 1f;
+
             float back = Mathf.SmoothStep(0, 1, progress / 0.45f);
             float through = Mathf.SmoothStep(0, 1, (progress - 0.45f) / 0.35f);
             float blend = Mathf.SmoothStep(0, 1, Mathf.Min(progress / 0.2f, (1f - progress) / 0.2f));
-            Mix(rightLeg, Mathf.Lerp(48f * back, -82f, through), 0, 0, blend);
-            Mix(rightKnee, Mathf.Lerp(105f * back, 8f, through), 0, 0, blend);
-            Mix(leftKnee, 28f, 0, 0, blend);
-            Mix(chest, Mathf.Lerp(12f, -10f, through), Mathf.Lerp(22f, -26f, through), 0, blend);
-            Mix(leftArm, -35f, 0, -80f, blend);
-            Mix(rightArm, Mathf.Lerp(-20f, 45f, through), 0, 35f, blend);
+            float reach = Mathf.Lerp(45f, 92f, power);   // 휘두르는 폭
+            Mix(kickLeg, Mathf.Lerp(48f * back, -reach, through), 0, 0, blend);
+            Mix(kickKnee, Mathf.Lerp(105f * back, Mathf.Lerp(20f, 8f, power), through), 0, 0, blend);
+            Mix(plantKnee, 28f, 0, 0, blend);
+            Mix(chest, Mathf.Lerp(12f, Mathf.Lerp(2f, -14f, power), through), side * Mathf.Lerp(22f, -26f * Mathf.Lerp(0.6f, 1f, power), through), 0, blend);
+            Mix(plantArm, -35f, 0, -80f * side, blend);
+            Mix(swingArm, Mathf.Lerp(-20f, Mathf.Lerp(20f, 45f, power), through), 0, 35f * side, blend);
+            // 차는 순간 디딤발 쪽으로 몸이 살짝 가라앉았다가 일어난다.
+            body.localPosition += new Vector3(0, -0.05f * Mathf.Sin(Mathf.PI * Mathf.Clamp01((progress - 0.25f) / 0.6f)) * blend, 0);
+        }
+
+        /// <summary>
+        /// 공 받기. progress 0→1에서 0.6이 공이 닿는 순간이다. power가 낮으면 발 안쪽으로 공을 세우고,
+        /// 높으면(떠서 온 공) 발을 들어 공의 힘을 죽인다. 달리기나 서 있는 자세 위에 겹쳐 쓴다.
+        /// </summary>
+        public void Receive(float progress, float power)
+        {
+            if (progress <= 0 || progress >= 1) return;
+            float ease = progress < 0.6f ? Mathf.SmoothStep(0, 1, progress / 0.6f) : Mathf.SmoothStep(0, 1, (1f - progress) / 0.4f);
+            float high = Mathf.SmoothStep(0, 1, (power - 0.35f) / 0.3f);
+            var leg = leftFooted ? leftLeg : rightLeg;
+            var knee = leftFooted ? leftKnee : rightKnee;
+            var other = leftFooted ? rightKnee : leftKnee;
+            Mix(leg, Mathf.Lerp(-28f, -78f, high), 0, 0, ease);
+            Mix(knee, Mathf.Lerp(22f, 95f, high), 0, 0, ease);
+            Mix(other, Mathf.Lerp(12f, 20f, high), 0, 0, ease);
+            Mix(chest, Mathf.Lerp(8f, -6f, high), 0, 0, ease * 0.9f);
+            Mix(leftArm, Mathf.Lerp(-10f, -18f, high), 0, Mathf.Lerp(-35f, -55f, high), ease);
+            Mix(rightArm, Mathf.Lerp(-10f, -18f, high), 0, Mathf.Lerp(35f, 55f, high), ease);
+            body.localPosition += new Vector3(0, -0.03f * ease * (0.4f + high), 0);
         }
 
         /// <summary>

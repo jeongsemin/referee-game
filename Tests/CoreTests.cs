@@ -506,6 +506,23 @@ static class CoreTests
         walked &= trail.Players[3].X >= OpenPlaySim.MinX && trail.Players[12].X <= OpenPlaySim.MaxX;
         Check(walked, "구역 밖에서 시작한 선수가 걸어 들어옴");
 
+        // 패스: 차는 순간과 받는 순간의 값이 범위 안에 있고, 공은 날아갈 때만 뜨며 세기가 다양하다.
+        bool passOk = true;
+        float minPower = 1f, maxPower = 0f;
+        int receives = 0, kicks = 0;
+        for (float t = 0f; t < 120f; t += 0.05f)
+        {
+            var f = sim.At(t);
+            passOk &= f.BallLift >= 0f && f.BallLift < 6f && (f.InFlight || f.BallLift == 0f);
+            foreach (var p in f.Players)
+            {
+                passOk &= p.Receive >= 0f && p.Receive <= 1f && p.Power >= 0f && p.Power <= 1f;
+                if (p.Kick >= 0.45f) { kicks++; minPower = Math.Min(minPower, p.Power); maxPower = Math.Max(maxPower, p.Power); }
+                if (p.Receive > 0f) receives++;
+            }
+        }
+        Check(passOk && kicks > 20 && receives > 20 && maxPower - minPower > 0.2f, "패스의 세기·받기 값이 범위 안이고 세기가 다양함");
+
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");
         return failures;
     }
