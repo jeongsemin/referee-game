@@ -33,7 +33,7 @@ namespace RefereeGame.Game
         bool paused, streamerMode, replaying, usingVar;
         int unlocked, seed;
         Vector2 scroll;
-        GUIStyle label, title, button, box;
+        GUIStyle label, title, button, box, nameStyle, centered;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -273,6 +273,8 @@ namespace RefereeGame.Game
             label.normal.textColor = Color.white;
             title = new GUIStyle(label) { fontSize = 34, fontStyle = FontStyle.Bold };
             button = new GUIStyle(GUI.skin.button) { font = font, fontSize = 19, wordWrap = true };
+            nameStyle = new GUIStyle(label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
+            centered = new GUIStyle(label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             box = new GUIStyle(GUI.skin.box);
             var dark = new Texture2D(1, 1);
             dark.SetPixel(0, 0, new Color(0, 0, 0, 0.88f));
@@ -304,11 +306,10 @@ namespace RefereeGame.Game
         void DrawScoreboard()
         {
             GUI.Box(new Rect(20, 14, 600, 96), GUIContent.none, box);
-            var name = new GUIStyle(label) { fontSize = 24, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             Swatch(new Rect(36, 24, 14, 36), new Color(0.85f, 0.12f, 0.12f), Color.white);
-            GUI.Label(new Rect(56, 24, 220, 36), RedTeam + SentOffText(Side.Attack), name);
-            GUI.Label(new Rect(276, 24, 90, 36), flow.Home + " : " + flow.Away, name);
-            GUI.Label(new Rect(366, 24, 220, 36), BlueTeam + SentOffText(Side.Defence), name);
+            GUI.Label(new Rect(56, 24, 220, 36), RedTeam + SentOffText(Side.Attack), nameStyle);
+            GUI.Label(new Rect(276, 24, 90, 36), flow.Home + " : " + flow.Away, nameStyle);
+            GUI.Label(new Rect(366, 24, 220, 36), BlueTeam + SentOffText(Side.Defence), nameStyle);
             Swatch(new Rect(590, 24, 14, 36), new Color(0.12f, 0.28f, 0.85f), Color.black);
 
             // 장면 안에서 흐른 시간만큼 초가 올라가고, 다시 보기에서는 함께 되감긴다.
@@ -317,7 +318,7 @@ namespace RefereeGame.Game
             string time = flow.Clock;
             if (phase != Phase.Flow) time = (flow.Half == 1 ? "전반 " : "후반 ") + match.Current.Minute.ToString("00") + ":" + ((int)elapsed).ToString("00");
             if (phase == Phase.Watching && replaying) time += "  (다시 보기)";
-            GUI.Label(new Rect(36, 66, 568, 36), time, name);
+            GUI.Label(new Rect(36, 66, 568, 36), time, nameStyle);
         }
 
         string SentOffText(Side side)
@@ -370,7 +371,6 @@ namespace RefereeGame.Game
             else if (clock < HighlightStage.Moment + 0.25f) return;
             else call = "「심판!!」";
 
-            var centered = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter, fontSize = 26, fontStyle = FontStyle.Bold };
             GUI.Box(new Rect(440, 556, 400, 46), GUIContent.none, box);
             GUI.Label(new Rect(440, 556, 400, 46), call, centered);
         }

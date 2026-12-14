@@ -241,7 +241,6 @@ namespace RefereeGame.Game
             // 득점 뒤 항의 중에도 판정이 바뀌기 전까지는 득점이 표시된다.
             bool scored = !replayingPlay && t >= PlaySequence.GoalTime && play.GoalCounts;
             GUI.Box(new Rect(340, 14, 600, 80), GUIContent.none, box);
-            var centered = new GUIStyle(label) { fontSize = 26, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleCenter };
             Swatch(new Rect(356, 22, 14, 36), new Color(0.85f, 0.12f, 0.12f), Color.white);
             Swatch(new Rect(910, 22, 14, 36), new Color(0.12f, 0.28f, 0.85f), Color.black);
             GUI.Label(new Rect(340, 20, 600, 36), RedTeam + "   0 : " + (scored ? "1" : "0") + "   " + BlueTeam, centered);
