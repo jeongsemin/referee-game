@@ -354,7 +354,12 @@ namespace RefereeGame.Game
         void DrawRefCam()
         {
             Panel(new Rect(1090, 122, 170, 48), () => GUILayout.Label((Mathf.Repeat(Time.time, 1f) < 0.6f ? "● " : "   ") + (usingVar ? "VAR" : "REF CAM"), label));
-            if (usingVar) return;
+            if (usingVar)
+            {
+                if (stage.OffsideScene)
+                    Panel(new Rect(340, 126, 600, 48), () => GUILayout.Label("파랑: 마지막 수비수   빨강: 공격수 (패스 순간)", label));
+                return;
+            }
 
             var incident = match.Current.Incident;
             string call;

@@ -74,7 +74,7 @@ namespace RefereeGame.Game
             else if (flow.Stage == Stage.Kickoff) PoseKickoffNow();
             else if (flow.Stage == Stage.Penalty || (flow.Stage == Stage.Goal && penaltyShown)) PosePenaltyNow();
             else if (flow.Stage == Stage.Goal) stage.PoseGoal(sceneTime, flow.Scorer);
-            else if (flow.Stage == Stage.Out) stage.PoseOut(sceneTime, flow.Out);
+            else if (flow.Stage == Stage.Out && shownOut == flow.Out) stage.PoseOut(sceneTime, flow.Out);
             // 들어가는 페널티킥은 공이 골망에 닿는 순간 점수에 넣는다.
             if (flow.Stage == Stage.Penalty && flow.PenaltyScored && SinceKick >= HighlightStage.PenaltyResolveTime)
             {

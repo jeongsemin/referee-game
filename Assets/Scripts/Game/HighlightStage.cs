@@ -137,6 +137,7 @@ namespace RefereeGame.Game
         public void Load(Scenario next, int seed)
         {
             HideCeremony();
+            ShowVarLines(false);
             protester = null;
             RunAmount = 0;
             ShowOnly();
@@ -202,6 +203,9 @@ namespace RefereeGame.Game
         }
 
         bool IsOffsideScene { get { return scenario.Incident == Incident.Offside || scenario.Incident == Incident.Onside; } }
+
+        /// <summary>지금 불러온 장면이 오프사이드 판정인가.</summary>
+        public bool OffsideScene { get { return IsOffsideScene; } }
         bool IsArmScene { get { return scenario.Incident == Incident.Handball || scenario.Incident == Incident.NaturalArm; } }
 
         public void Pose(float t)
@@ -343,6 +347,7 @@ namespace RefereeGame.Game
         /// </summary>
         public void Look(Position position, float t = Duration)
         {
+            ShowVarLines(false);
             Vector3 spot;
             switch (position)
             {
@@ -367,12 +372,33 @@ namespace RefereeGame.Game
                 Mathf.Lerp(position == Position.Far ? 48f : SettledView, RunningView, running));
         }
 
+        // VAR의 오프사이드 기준선: 패스 순간 마지막 수비수(파랑)와 공격수(빨강)의 자리에 긋는다.
+        Transform varLines, varDefenderLine, varAttackerLine;
+
+        void ShowVarLines(bool show)
+        {
+            if (show && varLines == null)
+            {
+                varLines = new GameObject("VarLines").transform;
+                varLines.SetParent(root, false);
+                varDefenderLine = Shapes.Make(PrimitiveType.Cube, varLines, Vector3.zero, new Vector3(40f, 0.02f, 0.09f), new Color(0.3f, 0.6f, 1f));
+                varAttackerLine = Shapes.Make(PrimitiveType.Cube, varLines, Vector3.zero, new Vector3(40f, 0.02f, 0.09f), new Color(1f, 0.25f, 0.2f));
+            }
+            if (varLines == null) return;
+            varLines.gameObject.SetActive(show);
+            if (!show) return;
+            float lead = scenario.Incident == Incident.Offside ? scenario.Margin : -scenario.Margin;
+            varDefenderLine.localPosition = new Vector3(0, 0.04f, 2f);
+            varAttackerLine.localPosition = new Vector3(0, 0.05f, 2f + lead);
+        }
+
         /// <summary>
         /// VAR 시점. 접촉이 가까워질수록 접촉 지점을 당겨 본다. 장면의 시각만으로 정해져 다시 보기가 똑같다.
         /// 오프사이드는 패스하는 선수와 줄이 함께 보여야 하므로 당기지 않는다.
         /// </summary>
         public void LookFromVar(float t)
         {
+            ShowVarLines(IsOffsideScene);
             float zoom = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(1.1f, Moment - 0.2f, t));
             Vector3 eye, focus;
             float view;
