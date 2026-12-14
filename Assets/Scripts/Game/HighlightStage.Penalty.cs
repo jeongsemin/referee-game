@@ -33,11 +33,15 @@ namespace RefereeGame.Game
         /// <summary>선수들이 자리를 잡는 시간. 이 뒤에 휘슬을 불 수 있다.</summary>
         public float PenaltyEntrySeconds { get; private set; }
 
+        /// <summary>자리를 잡으러 가장 멀리 가는 선수의 거리. 너무 멀면 달려가는 대신 화면을 어둡게 한다.</summary>
+        public float PenaltyFar { get; private set; }
+
         /// <summary>장면을 부르기 전에 지금 자리를 기억해 둔다.</summary>
         public void BeginPenalty()
         {
             CaptureStart();
             PenaltyEntrySeconds = 0;
+            PenaltyFar = 0;
         }
 
         /// <summary>BeginPenalty와 선수 정리 뒤에 부른다.</summary>
@@ -45,6 +49,7 @@ namespace RefereeGame.Game
         {
             LoadGoal();
             PenaltyEntrySeconds = 0;
+            PenaltyFar = 0;
             if (!hasFrom) return;
             PoseKick(0, -1f, true);
             float far = 0, rise = 0;
@@ -58,6 +63,7 @@ namespace RefereeGame.Game
                 rise = Mathf.Max(rise, fromSpots[i].Rise);
             }
             toBall = ball.localPosition;
+            PenaltyFar = far;
             PenaltyEntrySeconds = Mathf.Clamp(far / TransitionSpeed, 1.2f, 3.5f) + rise;
         }
 

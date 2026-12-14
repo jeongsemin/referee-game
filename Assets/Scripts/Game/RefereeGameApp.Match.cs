@@ -362,6 +362,17 @@ namespace RefereeGame.Game
             PosePenaltyNow();
             hands.Show(Gesture.None);
             phase = Phase.Flow;
+            // 자리까지 너무 멀면 달려가는 대신 화면을 어둡게 하고 자리를 잡은 모습으로 이어 간다.
+            if (stage.PenaltyFar > HighlightStage.FarReturn)
+            {
+                holding = true;
+                CutTo(() =>
+                {
+                    holding = false;
+                    sceneTime = stage.PenaltyEntrySeconds;
+                    PosePenaltyNow();
+                });
+            }
         }
 
         void DrawPenalty()
