@@ -144,14 +144,14 @@ namespace RefereeGame.Game
                     float pace = velocity.magnitude;
                     if (pace > 0.6f)
                     {
-                        figure.Place(now, velocity);
+                        figure.PlaceSmooth(now, velocity, Time.deltaTime);
                         float stride = Mathf.Lerp(Flat(now, fromSpots[i].At), state.Stride, own);
                         figure.Run(stride * OpenPlaySim.Effort(pace), pace);
                     }
                     else
                     {
                         figure.Place(now, ballAt - now);
-                        figure.Idle(t, Stance.Relaxed, 1f);
+                        figure.Idle(t, figure.RestStance, 1f);
                     }
                     // 서 있던 방향에서 달리는 방향으로 서서히 돌아선다.
                     figure.Root.localRotation = Quaternion.Slerp(fromSpots[i].Facing, figure.Root.localRotation, Mathf.SmoothStep(0, 1, (t - returnStart - rise) / 0.5f));
@@ -159,15 +159,14 @@ namespace RefereeGame.Game
                 }
                 if (speed > 0.6f)
                 {
-                    figure.Place(at, new Vector3(state.VelocityX, 0, state.VelocityZ));
+                    figure.PlaceSmooth(at, new Vector3(state.VelocityX, 0, state.VelocityZ), Time.deltaTime);
                     figure.Run(state.Stride * OpenPlaySim.Effort(speed), speed);
                 }
                 else
                 {
-                    figure.Place(at, ballAt - at);
+                    figure.PlaceSmooth(at, ballAt - at, Time.deltaTime);
                     // 경기 중에는 몸 풀기 없이, 멈춘 정도에 따라 쉬는 자세만 섞는다.
-                    var rest = i % 3 == 0 ? Stance.HandsOnHips : Stance.Relaxed;
-                    figure.Idle(t, rest, Mathf.Clamp01((0.6f - speed) / 0.4f));
+                    figure.Idle(t, figure.RestStance, Mathf.Clamp01((0.6f - speed) / 0.4f));
                 }
                 if (state.Kick > 0) figure.Kick(state.Kick);
             }
