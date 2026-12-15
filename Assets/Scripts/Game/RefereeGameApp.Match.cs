@@ -17,6 +17,7 @@ namespace RefereeGame.Game
         void StartFlow()
         {
             flow = new MatchFlow(match, seed);
+            breakTime = -1f;
             sceneCount = 0;
             openTime = 0;
             cheerUntil = 0;
@@ -75,6 +76,7 @@ namespace RefereeGame.Game
             else if (flow.Stage == Stage.Penalty || (flow.Stage == Stage.Goal && penaltyShown)) PosePenaltyNow();
             else if (flow.Stage == Stage.Goal) stage.PoseGoal(sceneTime, flow.Scorer);
             else if (flow.Stage == Stage.Out && shownOut == flow.Out) stage.PoseOut(sceneTime, flow.Out);
+            else if (flow.Stage == Stage.HalfWhistle || flow.Stage == Stage.HalfTime || flow.Stage == Stage.FullTime) PoseBreakNow();
             // 들어가는 페널티킥은 공이 골망에 닿는 순간 점수에 넣는다.
             if (flow.Stage == Stage.Penalty && flow.PenaltyScored && SinceKick >= HighlightStage.PenaltyResolveTime)
             {
@@ -118,6 +120,22 @@ namespace RefereeGame.Game
             else if (flow.Stage == Stage.Goal && home + away != flow.Home + flow.Away) ShowGoal();
         }
 
+        float breakTime = -1f, whistledAt = -1f;   // 종료 휘슬 연출의 시간과 휘슬을 분 시각
+
+        // 추가시간이 끝나면 선수들이 멈춰 서고, 휘슬 뒤에는 하프타임에 걸어 나가거나 경기 종료에 악수한다.
+        void PoseBreakNow()
+        {
+            if (breakTime < 0f)
+            {
+                breakTime = 0f;
+                whistledAt = -1f;
+                stage.BeginBreak();
+            }
+            breakTime += Time.deltaTime;
+            if (flow.Stage != Stage.HalfWhistle && whistledAt < 0f) whistledAt = breakTime;
+            stage.PoseBreak(breakTime, whistledAt < 0f ? -1f : breakTime - whistledAt, flow.Stage == Stage.FullTime, flow.Home, flow.Away);
+        }
+
         void PoseKickoffNow()
         {
             float inside = flow.Encroaching ? 1f : clearedAt < 0 ? 0f : 1f - Mathf.Clamp01((sceneTime - clearedAt) / 1.2f);
@@ -127,6 +145,7 @@ namespace RefereeGame.Game
         // 선수들이 자리로 걸어간 뒤 킥오프를 기다린다.
         void ShowKickoff()
         {
+            breakTime = -1f;
             sceneTime = 0;
             clearedAt = -1;
             wasEncroaching = flow.Encroaching;

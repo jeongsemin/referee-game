@@ -412,6 +412,20 @@ namespace RefereeGame.Game
             Mix(rightElbow, rightElbowTo.x, rightElbowTo.y, rightElbowTo.z, weight);
         }
 
+        /// <summary>마주 본 상대와 악수. time은 악수를 시작한 뒤의 시간이다. 손을 내밀어 흔들고 고개를 끄덕인다.</summary>
+        public void Greet(float time, float weight)
+        {
+            Ready(time);
+            float reach = Mathf.SmoothStep(0, 1, time / 0.35f) * Mathf.SmoothStep(0, 1, (1.8f - time) / 0.35f);
+            float shake = Mathf.Sin(time * 11f);
+            float nod = Mathf.Sin(time * 3.4f);
+            float w = weight * reach;
+            Mix(rightArm, -62f + 3f * shake, -18f, -6f, w);
+            Mix(rightElbow, -38f + 7f * shake, 0, 0, w);
+            Mix(chest, 6f, -10f, 0, w);
+            Mix(head, 8f + 5f * nod, 0, 0, weight);
+        }
+
         /// <summary>
         /// 실점한 선수의 낙담. 선수마다 다르다: 고개 숙이고 허리에 손, 머리를 감싸 쥠, 무릎에 손 짚고 숙임, 하늘을 봄.
         /// 편한 자세 위에 weight(0~1)만큼 겹친다.
