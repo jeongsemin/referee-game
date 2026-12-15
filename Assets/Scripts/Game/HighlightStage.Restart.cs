@@ -291,8 +291,7 @@ namespace RefereeGame.Game
             float speed = length * 6f * k * (1f - k) / (RestartSeconds - start);
             taker.Reset();
             taker.Place(Vector3.Lerp(stood, inside, moved), inside - stood);
-            if (speed > 0.6f) taker.Run(length * moved * OpenPlaySim.Effort(speed), speed);
-            else taker.Idle(t, Stance.Relaxed, 1f);
+            taker.Gait(length * moved * OpenPlaySim.Effort(speed), speed, t, Stance.Relaxed, 1f);
         }
     }
 }

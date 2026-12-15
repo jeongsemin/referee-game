@@ -15,8 +15,18 @@ namespace RefereeGame.Core
         public float Receive;
         /// <summary>차거나 받는 패스의 세기(0~1). 짧게 미는 패스는 0, 멀리 띄우는 패스는 1에 가깝다.</summary>
         public float Power;
+        /// <summary>떠서 온 공을 머리로 받는 동작의 진행(0~1). 0.5가 공이 닿는 순간이고, 0이면 뛰지 않는다.</summary>
+        public float Header;
+        /// <summary>공을 두고 부딪치는 동작의 진행(0~1)과 종류. 0이면 부딪치지 않는다.</summary>
+        public float Duel;
+        public DuelKind DuelKind;
+        /// <summary>부딪친 상대가 선수의 오른쪽(1)에 있는지 왼쪽(-1)에 있는지.</summary>
+        public float DuelSide;
         public float Speed { get { return (float)Math.Sqrt(VelocityX * VelocityX + VelocityZ * VelocityZ); } }
     }
+
+    /// <summary>공을 빼앗는 몸싸움. 이긴 선수는 슬라이딩하거나 어깨로 밀고, 진 선수는 휘청인다.</summary>
+    public enum DuelKind { None, Slide, Shoulder, Stumble }
 
     public sealed class PlayFrame
     {
@@ -43,6 +53,12 @@ namespace RefereeGame.Core
         /// <summary>양쪽 골라인의 z. 홈 골은 -GoalZ, 원정 골은 +GoalZ다.</summary>
         public const float GoalZ = 31f;
         const float KickLength = 0.5f;
+        /// <summary>몸싸움 동작의 길이(초). 슬라이딩은 일어나기까지 포함한다.</summary>
+        public const float SlideLength = 1.8f, ShoulderLength = 0.8f, StumbleLength = 0.9f;
+        /// <summary>머리로 받는 순간 공의 높이(m).</summary>
+        const float HeaderLift = 1.9f;
+        /// <summary>수비수가 이 거리 안에 들어오면 공을 뺏으러 부딪친다(m).</summary>
+        const float ChallengeRange = 3.6f;
 
         // Role 순서: 풀백, 센터백, 미드필더, 윙, 공격수
         static readonly float[] TopSpeed = { 7.3f, 6.1f, 6.0f, 7.8f, 7.1f };
@@ -55,6 +71,13 @@ namespace RefereeGame.Core
         int pass;               // 이번 공격에서 몇 번째 패스인가
         float held, flight, flightTime, fromX, fromZ, sinceTurnover = 100f, sinceKick = 100f, passPower;
         int kicker = -1;
+        // 이번 패스의 모양: 공이 가장 높이 뜨는 높이, 머리로 받는지, 몸싸움으로 빼앗는지
+        float arc, sinceDuel = 100f, duelLength;
+        bool header, closeDefender;
+        int attacks;   // 지금까지 공을 뺏긴 횟수. 공격 지역에서 슛과 몸싸움을 섞는 데 쓴다.
+        int duelWinner = -1, duelLoser = -1;
+        DuelKind duelKind;
+        float winnerSide, loserSide;
         readonly bool[] absent = new bool[Count];
 
         /// <summary>선수를 퇴장시킨다. 이미 계산한 시각은 그대로이고 이후부터 한 명이 빠진다.</summary>
@@ -93,7 +116,7 @@ namespace RefereeGame.Core
 
             PlayFrame a = frames[index], b = frames[index + 1];
             float part = steps - index;
-            var result = new PlayFrame { Holder = a.Holder, InFlight = a.InFlight, BallX = Mix(a.BallX, b.BallX, part), BallZ = Mix(a.BallZ, b.BallZ, part),
+            var result = new PlayFrame { Holder = a.Holder, InFlight = a.InFlight, BallX = Mix(a.BallX, b.BallX, part), BallZ = Mix(a.BallZ, b.BallZ, part), BallLift = Mix(a.BallLift, b.BallLift, part),
                 RefereeX = Mix(a.RefereeX, b.RefereeX, part), RefereeZ = Mix(a.RefereeZ, b.RefereeZ, part), RefereeStride = Mix(a.RefereeStride, b.RefereeStride, part) };
             for (int i = 0; i < Count; i++)
             {
@@ -132,6 +155,7 @@ namespace RefereeGame.Core
             var next = new PlayFrame { Holder = now.Holder, InFlight = now.InFlight, BallX = now.BallX, BallZ = now.BallZ };
             sinceTurnover += Step;
             sinceKick += Step;
+            sinceDuel += Step;
 
             // 공을 가졌거나 받을 선수가 퇴장당했으면 가장 가까운 동료가 잡는다.
             if (absent[now.Holder])
@@ -155,7 +179,7 @@ namespace RefereeGame.Core
                 next.BallX = Mix(fromX, now.Players[now.Holder].X, part);
                 next.BallZ = Mix(fromZ, now.Players[now.Holder].Z, part);
                 // 짧은 패스는 땅으로 구르고, 먼 패스는 포물선으로 뜬다.
-                next.BallLift = passPower > 0.3f ? (0.4f + 2.6f * passPower) * 4f * part * (1f - part) : 0f;
+                next.BallLift = arc * 4f * part * (1f - part) + (header ? HeaderLift * part * part * part : 0f);
                 if (part >= 1f)
                 {
                     next.InFlight = false;
@@ -168,7 +192,21 @@ namespace RefereeGame.Core
                 float forward = side == Side.Attack ? 0.6f : -0.6f;
                 next.BallX = now.Players[now.Holder].X;
                 next.BallZ = now.Players[now.Holder].Z + forward;
-                if (held >= tactic.HoldTime)
+                // 머리로 받은 공은 머리에서 발밑으로 금방 떨어진다.
+                next.BallLift = Math.Max(0f, now.BallLift - 9f * Step);
+                // 공을 뺏기기 직전에는 수비수가 달려들 때까지 공을 몰고 버틴다. 공격 지역에서는 곧바로 슛한다.
+                bool due = held >= tactic.HoldTime && WouldTurnOver(now.Holder);
+                bool finalThird = Math.Abs(now.BallZ) > 14f && (now.Holder < Tactic.Size) == (now.BallZ > 0f);
+                bool shooting = finalThird && attacks % 3 != 0;   // 공격 지역에서는 세 번 중 두 번 슛으로 끝낸다.
+                bool chase = false;
+                if (due)
+                {
+                    var near = now.Players[Nearest(now.Players, now.Holder < Tactic.Size ? Tactic.Size : 0, now.Holder)];
+                    float gap = Square(near.X - next.BallX, near.Z - next.BallZ);
+                    closeDefender = gap <= ChallengeRange * ChallengeRange;
+                    chase = !closeDefender && !shooting && held < tactic.HoldTime + 2.5f;
+                }
+                if (held >= tactic.HoldTime && sinceDuel >= duelLength && !chase)
                 {
                     int receiver = Receiver(now.Holder);
                     kicker = now.Holder;
@@ -176,9 +214,43 @@ namespace RefereeGame.Core
                     fromX = next.BallX;
                     fromZ = next.BallZ;
                     float dx = now.Players[receiver].X - fromX, dz = now.Players[receiver].Z - fromZ;
-                    flightTime = Math.Max(0.35f, (float)Math.Sqrt(dx * dx + dz * dz) / tactic.PassSpeed);
+                    float distance = (float)Math.Sqrt(dx * dx + dz * dz);
+                    float speed = distance / tactic.PassSpeed;
+                    bool turnover = TeamOf(receiver) != side;
+                    float runSpeed = now.Players[receiver].Speed;
+                    passPower = Clamp(distance / 22f - 0.25f, 0f, 1f);
+                    arc = passPower > 0.3f ? 0.4f + 2.6f * passPower : 0f;
+                    header = false;
+                    duelKind = DuelKind.None;
+                    if (turnover && closeDefender && !shooting && distance < ChallengeRange + 0.4f && (runSpeed >= 3.5f || distance < 2.6f))
+                    {
+                        // 가까운 수비수가 달려들어 공을 빼앗는다: 빠르면 슬라이딩, 가까우면 어깨로 민다.
+                        duelKind = runSpeed >= 3.5f && distance >= 2f && !(attacks % 4 == 1 && distance < 3.1f) ? DuelKind.Slide : DuelKind.Shoulder;
+                        duelLength = duelKind == DuelKind.Slide ? SlideLength : ShoulderLength;
+                        kicker = -1;
+                        duelWinner = receiver;
+                        duelLoser = now.Holder;
+                        sinceDuel = 0;
+                        winnerSide = Lateral(now.Players[receiver], dx, dz);
+                        loserSide = -Lateral(now.Players[now.Holder], -dx, -dz);
+                        speed = 0.5f;
+                        passPower = 0.4f;
+                        arc = 0f;
+                    }
+                    else if (turnover && finalThird)
+                    {
+                        // 공격 지역에서 공을 뺏기기 직전의 슛: 낮고 빠르게 날아가 수비수가 막는다.
+                        speed = distance / (tactic.PassSpeed * 1.7f);
+                        passPower = 1f;
+                        arc = 0.7f;
+                    }
+                    else if (passPower > 0.4f && (receiver + pass) % 2 == 0)
+                    {
+                        header = true;   // 높이 뜬 공은 머리로 받는다.
+                    }
+                    if (turnover) attacks++;
+                    flightTime = Math.Max(0.35f, speed);
                     flight = 0;
-                    passPower = Clamp((float)Math.Sqrt(dx * dx + dz * dz) / 22f - 0.25f, 0f, 1f);
                     next.Holder = receiver;
                     next.InFlight = true;
                 }
@@ -187,6 +259,17 @@ namespace RefereeGame.Core
             for (int i = 0; i < Count; i++) Move(i, now, next);
             MoveReferee(now, next);
             return next;
+        }
+
+        // 지금 공을 보내면 상대가 끊는 차례인가. 순서는 건드리지 않는다.
+        bool WouldTurnOver(int holder)
+        {
+            int savedPass = pass;
+            float savedTurnover = sinceTurnover;
+            int receiver = Receiver(holder);
+            pass = savedPass;
+            sinceTurnover = savedTurnover;
+            return TeamOf(receiver) != TeamOf(holder);
         }
 
         // 전술의 순서대로 돌리다가, 다 돌면 가장 가까운 상대가 끊는다.
@@ -220,6 +303,12 @@ namespace RefereeGame.Core
                 nearest = j;
             }
             return nearest;
+        }
+
+        // 선수가 가는 쪽을 보았을 때 (dx, dz) 방향의 상대가 오른쪽(1)인지 왼쪽(-1)인지.
+        static float Lateral(PlayerState p, float dx, float dz)
+        {
+            return p.VelocityX * dz - p.VelocityZ * dx < 0f ? 1f : -1f;
         }
 
         static float Square(float x, float z) { return x * x + z * z; }
@@ -298,6 +387,15 @@ namespace RefereeGame.Core
                 effort = 1f;
             }
 
+            // 빼앗는 동안 이긴 선수는 그 자리에서 멈춘다.
+            bool winning = i == duelWinner && sinceDuel < duelLength;
+            if (winning)
+            {
+                x = p.X;
+                z = p.Z;
+                effort = 0.3f;
+            }
+
             x = Clamp(x, MinX, MaxX);
             z = Clamp(z, -MaxZ, MaxZ);
 
@@ -316,6 +414,12 @@ namespace RefereeGame.Core
                 az *= limit / change;
             }
 
+            // 미끄러지는 동안은 마찰로 속도가 줄어든다.
+            if (winning && duelKind == DuelKind.Slide)
+            {
+                ax = -p.VelocityX * 0.1f;
+                az = -p.VelocityZ * 0.1f;
+            }
             var q = p;
             q.VelocityX = p.VelocityX + ax;
             q.VelocityZ = p.VelocityZ + az;
@@ -324,12 +428,19 @@ namespace RefereeGame.Core
             for (int j = 0; j < Count; j++)
                 if (j != i && !absent[j]) Push(ref newX, ref newZ, now.Players[j].X, now.Players[j].Z, 1.1f, 0.03f);
             Push(ref newX, ref newZ, now.RefereeX, now.RefereeZ, RefereeSpace, 0.15f);
+            // 밀려나더라도 한 걸음에 최고 속도를 크게 넘어 움직이지는 않는다.
+            float stepX = newX - p.X, stepZ = newZ - p.Z, stepLength = (float)Math.Sqrt(stepX * stepX + stepZ * stepZ), most = MaxSpeed(i) * 1.2f * Step;
+            if (stepLength > most)
+            {
+                newX = p.X + stepX / stepLength * most;
+                newZ = p.Z + stepZ / stepLength * most;
+            }
             // 구역 밖에서 출발한 선수(스로인을 받던 선수 등)는 끌어다 놓지 않고 걸어 들어오게 한다.
             q.X = Clamp(newX, Math.Min(MinX, p.X), Math.Max(MaxX, p.X));
             q.Z = Clamp(newZ, Math.Min(-MaxZ, p.Z), Math.Max(MaxZ, p.Z));
             q.Stride = p.Stride + q.Speed * Step / Effort(q.Speed);
             q.Kick = i == kicker && sinceKick < KickLength * 0.55f ? 0.45f + sinceKick / KickLength
-                : i == now.Holder && !now.InFlight && tactic.HoldTime - held < KickLength * 0.45f ? 0.45f - (tactic.HoldTime - held) / KickLength
+                : i == now.Holder && !now.InFlight && held < tactic.HoldTime && tactic.HoldTime - held < KickLength * 0.45f ? 0.45f - (tactic.HoldTime - held) / KickLength
                 : 0;
             // 공이 다가오면 받을 준비를 하고, 닿은 뒤 잠깐 다듬는다.
             q.Receive = 0;
@@ -337,6 +448,31 @@ namespace RefereeGame.Core
             {
                 if (now.InFlight) q.Receive = flight / flightTime > 0.6f ? (Math.Min(1f, flight / flightTime) - 0.6f) / 0.4f * 0.6f : 0;
                 else if (held < 0.35f) q.Receive = 0.6f + held / 0.35f * 0.4f;
+            }
+            // 떠서 온 공은 뛰어올라 머리로 받는다. 공이 닿는 순간(0.5)까지가 마지막 20%의 비행이다.
+            q.Header = 0;
+            if (header && q.Receive > 0)
+            {
+                float part = now.InFlight ? Math.Min(1f, flight / flightTime) : 1f;
+                if (now.InFlight) q.Header = part > 0.75f ? (part - 0.75f) / 0.25f * 0.5f : 0;
+                else q.Header = 0.5f + held / 0.35f * 0.5f;
+                if (q.Header > 0) q.Receive = 0;
+            }
+            // 몸싸움: 이긴 쪽은 슬라이딩하거나 어깨로 밀고, 진 쪽은 휘청인다.
+            q.Duel = 0;
+            q.DuelKind = DuelKind.None;
+            if (i == duelWinner && sinceDuel < duelLength)
+            {
+                q.Duel = sinceDuel / duelLength;
+                q.DuelKind = duelKind;
+                q.DuelSide = winnerSide;
+                q.Receive = 0;
+            }
+            else if (i == duelLoser && sinceDuel > 0.15f && sinceDuel < 0.15f + StumbleLength)
+            {
+                q.Duel = (sinceDuel - 0.15f) / StumbleLength;
+                q.DuelKind = DuelKind.Stumble;
+                q.DuelSide = loserSide;
             }
             q.Power = q.Kick >= 0.45f || q.Receive > 0 ? passPower : 0;
             next.Players[i] = q;

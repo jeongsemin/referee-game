@@ -16,8 +16,9 @@ namespace RefereeGame.Game
 
         void StartFlow()
         {
-            flow = new MatchFlow(match, seed);
+            flow = new MatchFlow(match, seed, true);
             breakTime = -1f;
+            injuryTime = -1f;
             sceneCount = 0;
             openTime = 0;
             cheerUntil = 0;
@@ -76,6 +77,7 @@ namespace RefereeGame.Game
             else if (flow.Stage == Stage.Penalty || (flow.Stage == Stage.Goal && penaltyShown)) PosePenaltyNow();
             else if (flow.Stage == Stage.Goal) stage.PoseGoal(sceneTime, flow.Scorer);
             else if (flow.Stage == Stage.Out && shownOut == flow.Out) stage.PoseOut(sceneTime, flow.Out);
+            else if (flow.Stage == Stage.Injury) PoseInjuryNow();
             else if (flow.Stage == Stage.HalfWhistle || flow.Stage == Stage.HalfTime || flow.Stage == Stage.FullTime) PoseBreakNow();
             // 들어가는 페널티킥은 공이 골망에 닿는 순간 점수에 넣는다.
             if (flow.Stage == Stage.Penalty && flow.PenaltyScored && SinceKick >= HighlightStage.PenaltyResolveTime)
@@ -118,6 +120,55 @@ namespace RefereeGame.Game
             if (flow.Home != home) Cheer(Side.Attack);
             if (flow.Stage == Stage.Scene) NextHighlight();
             else if (flow.Stage == Stage.Goal && home + away != flow.Home + flow.Away) ShowGoal();
+        }
+
+        // ── 부상과 교체 ──
+        float injuryTime = -1f;
+        bool injuryCut;
+
+        // 경기가 멈춘 자리에서 선수가 쓰러지고, 의료진이 치료한 뒤 교체한다. 부축해 나가는 사이는 화면이 어두워지며 건너뛴다.
+        void PoseInjuryNow()
+        {
+            if (injuryTime < 0f)
+            {
+                injuryTime = 0f;
+                injuryCut = false;
+                stage.BeginInjury(flow.InjuredTeam, flow.InjuredSlot, 12 + flow.Substitutes(flow.InjuredTeam), openTime);
+                hands.Show(Gesture.ArmUp);
+            }
+            injuryTime += Time.deltaTime;
+            // 멈춤을 알리는 팔은 잠깐만 들고 내려 쓰러진 선수가 보이게 한다.
+            if (injuryTime >= 2f && injuryTime - Time.deltaTime < 2f) hands.Show(Gesture.None);
+            if (!injuryCut && !Cutting && injuryTime >= stage.InjuryCutAt)
+            {
+                injuryCut = true;
+                CutTo(() => injuryTime = Mathf.Max(injuryTime, stage.InjuryAfterCut));
+            }
+            stage.PoseInjury(injuryTime);
+        }
+
+        void DrawInjury()
+        {
+            string team = TeamName(flow.InjuredTeam);
+            string line = injuryTime < stage.InjuryTreatAt ? team + " 선수가 쓰러졌습니다. 의료진이 들어옵니다."
+                : injuryTime < stage.InjuryLimpAt ? "의료진이 " + team + " 선수를 치료하고 있습니다."
+                : injuryTime < stage.InjuryAfterCut ? team + " 선수가 부축을 받아 나갑니다."
+                : team + " " + (12 + flow.Substitutes(flow.InjuredTeam)) + "번 선수가 교체로 들어왔습니다.";
+            if (injuryTime < stage.InjurySeconds)
+            {
+                Panel(new Rect(390, 640, 500, 52), () => GUILayout.Label(line, label));
+                return;
+            }
+            FlowPanel(line + "\n교체를 마쳤습니다. 휘슬로 경기를 재개합니다.", "경기 재개 휘슬", ResumeAfterInjury);
+        }
+
+        void ResumeAfterInjury()
+        {
+            stage.EndInjury();
+            flow.ResumeAfterInjury();
+            injuryTime = -1f;
+            hands.Show(Gesture.PointFoul);
+            ReturnToField();
         }
 
         float breakTime = -1f, whistledAt = -1f;   // 종료 휘슬 연출의 시간과 휘슬을 분 시각
@@ -468,6 +519,7 @@ namespace RefereeGame.Game
                 case Stage.CoinToss: DrawCoinToss(); break;
                 case Stage.Kickoff: DrawKickoff(); break;
                 case Stage.Out: DrawOut(); break;
+                case Stage.Injury: DrawInjury(); break;
                 case Stage.Penalty: DrawPenalty(); break;
 
                 case Stage.Goal:

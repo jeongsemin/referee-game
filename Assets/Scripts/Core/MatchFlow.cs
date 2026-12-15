@@ -12,6 +12,7 @@ namespace RefereeGame.Core
         Goal,         // 득점: 심판의 득점 인정을 기다린다
         Out,          // 공이 나갔다: 재개 방법을 판정한다
         Penalty,      // 페널티킥: 심판의 휘슬 뒤에 찬다
+        Injury,       // 선수가 쓰러졌다: 치료와 교체를 마치면 재개 휘슬을 분다
         HalfWhistle,  // 추가시간까지 끝나 종료 휘슬을 기다린다
         HalfTime,
         FullTime,
@@ -124,9 +125,49 @@ namespace RefereeGame.Core
             Stage = Stage.OpenPlay;
         }
 
-        public MatchFlow(MatchSession session, int seed)
+        // ── 부상과 교체 ──
+        /// <summary>한 팀이 교체할 수 있는 인원.</summary>
+        public const int MaxSubstitutes = 3;
+        /// <summary>부상이 날 수 있는 선수는 팀마다 세 명(교체 대상 자리 번호 0~2)이다.</summary>
+        public const int InjurySlots = 3;
+        public Side InjuredTeam { get; private set; }
+        public int InjuredSlot { get; private set; }
+        public int HomeSubstitutes { get; private set; }
+        public int AwaySubstitutes { get; private set; }
+        /// <summary>이 경기에서 부상과 교체를 낼 것인가. 끄면 경기 진행이 이전과 같다.</summary>
+        public readonly bool Injuries;
+        readonly Random injuryRandom;
+        bool injuryPending;
+
+        /// <summary>부상 선수가 생겼다. 팀과 자리를 정하고 경기를 멈춘다.</summary>
+        void RollInjury()
+        {
+            InjuredTeam = injuryRandom.Next(2) == 0 ? Side.Attack : Side.Defence;
+            // 교체를 다 쓴 팀이면 상대 팀의 선수가 쓰러진다.
+            if (Substitutes(InjuredTeam) >= MaxSubstitutes) InjuredTeam = Other(InjuredTeam);
+            InjuredSlot = injuryRandom.Next(InjurySlots);
+            Event = (InjuredTeam == Side.Attack ? "홍룡 FC" : "청해 FC") + " 선수가 쓰러졌습니다.";
+            Stage = Stage.Injury;
+        }
+
+        public int Substitutes(Side team) { return team == Side.Attack ? HomeSubstitutes : AwaySubstitutes; }
+
+        /// <summary>치료를 마치고 교체를 한 뒤 휘슬로 경기를 잇는다. 치료와 교체에 쓴 시간은 추가시간이 된다.</summary>
+        public void ResumeAfterInjury()
+        {
+            Require(Stage.Injury);
+            if (InjuredTeam == Side.Attack) HomeSubstitutes++;
+            else AwaySubstitutes++;
+            stoppages += 2;
+            Event = (InjuredTeam == Side.Attack ? "홍룡 FC" : "청해 FC") + " 선수 교체 뒤 경기 재개";
+            Stage = Stage.OpenPlay;
+        }
+
+        public MatchFlow(MatchSession session, int seed, bool injuries = false)
         {
             Session = session;
+            Injuries = injuries;
+            injuryRandom = new Random(seed ^ 0x1badf00d);
             random = new Random(seed ^ 0x5f3759);
             outRandom = new Random(seed ^ 0x2468ace);
             int count = session.Scenarios.Count;
@@ -189,7 +230,7 @@ namespace RefereeGame.Core
             {
                 if (Stage == Stage.Intro || Stage == Stage.CoinToss || (Stage == Stage.Kickoff && !AfterGoal)) return (Half - 1) * 45;
                 if (Stage == Stage.Scene) return Session.Current.Minute;
-                if (Stage == Stage.OpenPlay || Stage == Stage.Out || Stage == Stage.Goal || Stage == Stage.Penalty || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
+                if (Stage == Stage.OpenPlay || Stage == Stage.Out || Stage == Stage.Injury || Stage == Stage.Goal || Stage == Stage.Penalty || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
                 return toMinute;
             }
         }
@@ -255,6 +296,12 @@ namespace RefereeGame.Core
             {
                 outPending = false;
                 RollOut();
+                return;
+            }
+            if (injuryPending && Elapsed >= BridgeSeconds * 0.5f)
+            {
+                injuryPending = false;
+                RollInjury();
                 return;
             }
             if (awayGoalAt == 1 && Elapsed >= BridgeSeconds * 0.6f)
@@ -330,6 +377,8 @@ namespace RefereeGame.Core
             else toMinute = SceneLeftInHalf ? Session.Current.Minute : HalfEnd;
             Elapsed = 0;
             outPending = outRandom.Next(100) < 40;
+            // 공이 나가는 구간에는 부상이 겹치지 않게 한다.
+            injuryPending = Injuries && !outPending && injuryRandom.Next(100) < 14;
             awayGoalAt = random.Next(100) < 7 ? 1 : -1;
             Stage = Stage.OpenPlay;
         }

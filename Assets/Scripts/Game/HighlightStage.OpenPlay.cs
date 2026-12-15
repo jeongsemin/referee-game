@@ -157,19 +157,30 @@ namespace RefereeGame.Game
                     figure.Root.localRotation = Quaternion.Slerp(fromSpots[i].Facing, figure.Root.localRotation, Mathf.SmoothStep(0, 1, (t - returnStart - rise) / 0.5f));
                     continue;
                 }
-                if (speed > 0.6f)
+                if (state.DuelKind == DuelKind.Slide)
                 {
-                    figure.PlaceSmooth(at, new Vector3(state.VelocityX, 0, state.VelocityZ), Time.deltaTime);
-                    figure.Run(state.Stride * OpenPlaySim.Effort(speed), speed);
+                    // 미끄러지는 동안은 달리던 방향을 유지한다.
+                    figure.PlaceSmooth(at, speed > 0.6f ? new Vector3(state.VelocityX, 0, state.VelocityZ) : Vector3.zero, Time.deltaTime);
+                    // 달리던 자세에서 몸을 던지는 자세로 이어서 바뀐다.
+                    const float Entry = 0.12f;
+                    if (state.Duel < Entry && speed > 0.6f)
+                    {
+                        figure.Run(state.Stride * OpenPlaySim.Effort(speed), speed);
+                        figure.Remember();
+                        figure.Slide(state.Duel);
+                        figure.BlendFromRemembered(Mathf.SmoothStep(0, 1, state.Duel / Entry));
+                    }
+                    else figure.Slide(state.Duel);
+                    continue;
                 }
-                else
-                {
-                    figure.PlaceSmooth(at, ballAt - at, Time.deltaTime);
-                    // 경기 중에는 몸 풀기 없이, 멈춘 정도에 따라 쉬는 자세만 섞는다.
-                    figure.Idle(t, figure.RestStance, Mathf.Clamp01((0.6f - speed) / 0.4f));
-                }
+                figure.PlaceSmooth(at, speed > 0.6f ? new Vector3(state.VelocityX, 0, state.VelocityZ) : ballAt - at, Time.deltaTime);
+                // 경기 중에는 몸 풀기 없이, 멈춘 정도에 따라 쉬는 자세만 섞는다.
+                figure.Gait(state.Stride * OpenPlaySim.Effort(speed), speed, t, figure.RestStance, Mathf.Clamp01((0.6f - speed) / 0.4f));
                 if (state.Kick > 0) figure.Kick(state.Kick, state.Power, true);
                 if (state.Receive > 0) figure.Receive(state.Receive, state.Power);
+                if (state.Header > 0) figure.Header(state.Header);
+                if (state.DuelKind == DuelKind.Shoulder) figure.Shoulder(state.Duel, state.DuelSide);
+                else if (state.DuelKind == DuelKind.Stumble) figure.Stumble(state.Duel, state.DuelSide);
                 // 공을 보고, 빠르게 달릴 때는 가는 쪽도 본다.
                 var gaze = ballAt;
                 if (speed > 4.5f && i != frame.Holder)

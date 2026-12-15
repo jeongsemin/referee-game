@@ -521,6 +521,178 @@ namespace RefereeGame.Game
             body.localPosition += new Vector3(0, -0.03f * ease * (0.4f + high), 0);
         }
 
+        // ── 자세 섞기 ──
+        // 서로 다른 두 자세를 같은 프레임에 잡아 놓고 섞으면, 자세가 바뀌는 순간에 몸이 튀지 않는다.
+        Transform[] blendJoints;
+        Quaternion[] remembered;
+        Vector3 rememberedBody;
+
+        /// <summary>지금 몸의 자세를 기억한다. 다음 자세를 잡은 뒤 BlendFromRemembered로 두 자세를 섞는다.</summary>
+        public void Remember()
+        {
+            if (blendJoints == null)
+            {
+                blendJoints = new[] { body, chest, head, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow };
+                remembered = new Quaternion[blendJoints.Length];
+            }
+            for (int i = 0; i < blendJoints.Length; i++) remembered[i] = blendJoints[i].localRotation;
+            rememberedBody = body.localPosition;
+        }
+
+        /// <summary>기억해 둔 자세에서 지금 자세로 옮겨 간다. weight 0이면 기억한 자세 그대로, 1이면 지금 자세 그대로다.</summary>
+        public void BlendFromRemembered(float weight)
+        {
+            if (blendJoints == null) return;
+            weight = Mathf.Clamp01(weight);
+            for (int i = 0; i < blendJoints.Length; i++)
+                blendJoints[i].localRotation = Quaternion.Slerp(remembered[i], blendJoints[i].localRotation, weight);
+            body.localPosition = Vector3.Lerp(rememberedBody, body.localPosition, weight);
+        }
+
+        /// <summary>
+        /// 달리거나 걷는 모습과 서 있는 자세를 속도에 따라 이어서 섞는다. 멈추려 할 때와 움직이기 시작할 때 자세가 튀지 않는다.
+        /// restWeight는 멈춰 있을 때 쉬는 자세(stance)를 얼마나 취할지(0~1)다.
+        /// </summary>
+        public void Gait(float distance, float speed, float time, Stance stance, float restWeight)
+        {
+            float moving = Mathf.SmoothStep(0, 1, (speed - 0.25f) / 0.6f);
+            if (moving >= 1f)
+            {
+                Run(distance, speed);
+                return;
+            }
+            Idle(time, stance, restWeight);
+            if (moving <= 0f) return;
+            Remember();
+            Run(distance, speed);
+            BlendFromRemembered(moving);
+        }
+
+        /// <summary>
+        /// 머리로 받기. progress 0→1에서 0.5가 공이 머리에 닿는 순간이다. 무릎을 굽혀 뛰어올라 몸을 젖혔다가 머리를 앞으로 던진다.
+        /// 달리기나 서 있는 자세 위에 겹쳐 쓴다.
+        /// </summary>
+        public void Header(float progress)
+        {
+            if (progress <= 0 || progress >= 1) return;
+            float jump = Mathf.Sin(Mathf.PI * Mathf.Clamp01((progress - 0.12f) / 0.76f));
+            float arch = Mathf.SmoothStep(0, 1, progress / 0.35f) * (1f - Mathf.SmoothStep(0, 1, (progress - 0.35f) / 0.17f));
+            float snap = Mathf.SmoothStep(0, 1, (progress - 0.38f) / 0.17f) * (1f - Mathf.SmoothStep(0, 1, (progress - 0.6f) / 0.3f));
+            float blend = Mathf.SmoothStep(0, 1, Mathf.Min(progress / 0.12f, (1f - progress) / 0.12f));
+            body.localPosition += new Vector3(0, 0.34f * jump, 0);
+            Mix(chest, -16f * arch + 20f * snap, 0, 0, blend);
+            Mix(head, -14f * arch + 16f * snap, 0, 0, blend);
+            // 공중에서 다리를 모으고 팔을 벌려 균형을 잡는다.
+            Mix(leftLeg, -26f * jump, 0, 0, blend);
+            Mix(rightLeg, 10f * jump, 0, 0, blend);
+            Mix(leftKnee, 70f * jump, 0, 0, blend);
+            Mix(rightKnee, 48f * jump, 0, 0, blend);
+            Mix(leftArm, -22f * jump, 0, -62f * jump, blend);
+            Mix(rightArm, -22f * jump, 0, 62f * jump, blend);
+            Mix(leftElbow, -30f * jump, 0, 0, blend);
+            Mix(rightElbow, -30f * jump, 0, 0, blend);
+        }
+
+        /// <summary>
+        /// 뺏으러 미끄러지는 태클. progress 0→1: 몸을 던지고(0.2), 미끄러진 채 공을 걷어내고(0.55), 일어난다.
+        /// </summary>
+        public void Slide(float progress)
+        {
+            const float Down = 0.2f, Lie = 0.55f;
+            if (progress < Down) Tackle(Mathf.SmoothStep(0, 1, progress / Down));
+            else if (progress < Lie) Tackle(1f);
+            else GetUp((progress - Lie) / (1f - Lie), 1f, true);
+        }
+
+        /// <summary>어깨로 밀어 공을 뺏는 몸싸움. side 1이면 상대가 오른쪽에 있다. 달리는 자세 위에 겹쳐 쓴다.</summary>
+        public void Shoulder(float progress, float side)
+        {
+            if (progress <= 0 || progress >= 1) return;
+            float k = Mathf.Sin(Mathf.PI * progress);
+            float push = Mathf.SmoothStep(0, 1, (progress - 0.15f) / 0.3f) * (1f - Mathf.SmoothStep(0, 1, (progress - 0.55f) / 0.4f));
+            // 상대 쪽 팔은 몸에 붙이고 반대 팔은 균형을 위해 벌린다.
+            var near = side > 0 ? rightArm : leftArm;
+            var far = side > 0 ? leftArm : rightArm;
+            body.localRotation = Quaternion.Slerp(body.localRotation, Quaternion.Euler(10f * k, -side * 14f * push, side * 10f * push), k);
+            body.localPosition += new Vector3(side * 0.12f * push, -0.04f * k, 0);
+            Mix(chest, 12f * k, -side * 18f * push, 0, k);
+            Mix(near, 10f, 0, side * 14f, k);
+            Mix(far, -25f * k, 0, -side * 70f * k, k);
+            Mix(side > 0 ? rightElbow : leftElbow, -80f, 0, 0, k);
+            Mix(head, 6f * k, side * 14f * push, 0, k);
+        }
+
+        /// <summary>
+        /// 공을 뺏기며 휘청인다. progress 0→1, side는 밀린 쪽(1이면 오른쪽). 한 걸음 밀려나며 팔을 휘젓고 곧 자세를 되찾는다.
+        /// </summary>
+        public void Stumble(float progress, float side)
+        {
+            if (progress <= 0 || progress >= 1) return;
+            float k = Mathf.Sin(Mathf.PI * Mathf.Pow(progress, 0.7f));
+            body.localRotation = Quaternion.Slerp(body.localRotation, Quaternion.Euler(-8f * k, 0, -side * 16f * k), k);
+            body.localPosition += new Vector3(side * 0.16f * k, -0.05f * k, 0);
+            Mix(chest, -6f * k, 0, -side * 8f * k, k);
+            Mix(leftArm, -35f * k, 0, -(side > 0 ? 25f : 85f) * k, k);
+            Mix(rightArm, -35f * k, 0, (side > 0 ? 85f : 25f) * k, k);
+            Mix(leftElbow, -30f * k, 0, 0, k);
+            Mix(rightElbow, -30f * k, 0, 0, k);
+            Mix(side > 0 ? rightKnee : leftKnee, 28f * k, 0, 0, k);
+            Mix(head, 8f * k, 0, 0, k);
+        }
+
+        /// <summary>
+        /// 다리를 잡고 쓰러져 괴로워하는 모습. 엎드려 넘어진 자세(Fall 1) 위에서 몸을 뒤척이며 한쪽 다리를 감싼다.
+        /// time은 쓰러진 뒤의 시간. 넘어지는 동작은 이 함수 밖에서 Fall로 이어 그린다.
+        /// </summary>
+        public void Writhe(float time)
+        {
+            Fall(1f, false);
+            float roll = Mathf.Sin(time * 1.6f);
+            float grip = 0.5f + 0.5f * Mathf.Sin(time * 3.1f);
+            body.localRotation = Quaternion.Euler(85f, 0, 14f * roll);
+            chest.localRotation = Quaternion.Euler(-26f + 6f * roll, 0, 0);
+            // 한 손은 무릎 쪽으로 뻗어 다리를 잡고, 다른 팔은 땅을 짚는다.
+            leftArm.localRotation = Quaternion.Euler(-150f + 20f * grip, 0, -10f);
+            leftElbow.localRotation = Quaternion.Euler(-30f, 0, 0);
+            rightArm.localRotation = Quaternion.Euler(-70f, 0, 30f);
+            rightKnee.localRotation = Quaternion.Euler(95f + 25f * grip, 0, 0);
+            leftKnee.localRotation = Quaternion.Euler(30f, 0, 0);
+            head.localRotation = Quaternion.Euler(-20f + 8f * roll, 12f * roll, 0);
+        }
+
+        /// <summary>쓰러진 선수 곁에 한쪽 무릎을 꿇고 치료하는 의료진. 두 팔로 다리를 살핀다.</summary>
+        public void Treat(float time)
+        {
+            KneelUp(0.55f);
+            float work = Mathf.Sin(time * 2.4f);
+            chest.localRotation = Quaternion.Euler(34f + 3f * work, 0, 0);
+            leftArm.localRotation = Quaternion.Euler(-62f + 10f * work, 0, -8f);
+            rightArm.localRotation = Quaternion.Euler(-70f - 10f * work, 0, 8f);
+            leftElbow.localRotation = Quaternion.Euler(-40f, 0, 0);
+            rightElbow.localRotation = Quaternion.Euler(-48f, 0, 0);
+            head.localRotation = Quaternion.Euler(24f, 0, 0);
+        }
+
+        /// <summary>
+        /// 다친 다리를 끌며 부축받아 걷는다. side 1이면 부축하는 사람이 오른쪽에 있고 그쪽 어깨에 팔을 두른다.
+        /// 달리기 자세 위에 겹친다(느린 걸음).
+        /// </summary>
+        public void Limp(float time, float side)
+        {
+            float step = Mathf.Sin(time * 3.4f);
+            var holding = side > 0 ? rightArm : leftArm;
+            var free = side > 0 ? leftArm : rightArm;
+            Mix(chest, 12f, 0, side * 8f, 1f);
+            Mix(head, 22f, 0, 0, 1f);
+            Mix(holding, -20f, 0, side * 72f, 1f);
+            Mix(side > 0 ? rightElbow : leftElbow, -30f, 0, 0, 1f);
+            Mix(free, 6f, 0, -side * 12f, 1f);
+            // 다친 쪽 다리(부축받는 쪽의 반대)는 거의 디디지 않고 끌려온다.
+            var hurt = side > 0 ? leftKnee : rightKnee;
+            Mix(hurt, 24f + 14f * Mathf.Max(0, step), 0, 0, 1f);
+            body.localPosition += new Vector3(side * 0.04f, -0.05f - 0.03f * Mathf.Abs(step), 0);
+        }
+
         /// <summary>
         /// 편하게 서 있는 자세. 몸을 곧게 세우고 팔을 늘어뜨린 채, 숨을 쉬며 가끔 체중을 옮긴다.
         /// 팔의 기준 자세가 이미 약간 벌어져 있어 몸 쪽으로 조금 모은다.

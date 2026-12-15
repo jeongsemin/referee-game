@@ -79,16 +79,8 @@ namespace RefereeGame.Game
                 float tau = Mathf.Min(t, StopTime);
                 var at = from + velocity * (tau - tau * tau / (2f * StopTime));
                 float speed = velocity.magnitude * (1f - tau / StopTime);
-                if (speed > 0.6f)
-                {
-                    figure.Place(at, velocity);
-                    figure.Run(stride + Flat(from, at), speed);
-                }
-                else
-                {
-                    figure.Place(at, facing);
-                    figure.Idle(t, figure.RestStance, 1f);
-                }
+                figure.Place(at, speed > 0.25f ? velocity : facing);
+                figure.Gait(stride + Flat(from, at), speed, t, figure.RestStance, 1f);
                 return true;
             }
 

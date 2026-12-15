@@ -125,7 +125,7 @@ namespace RefereeGame.Game
                             if (speed > 1.2f) figure.Run(runLength * v, speed);
                             else figure.Idle(t, Stance.Relaxed, 0f);
                         }
-                        figure.Kick((kick - (PenaltyStrike - 0.36f)) / 0.8f);
+                        figure.Kick((kick - (PenaltyStrike - 0.36f)) / 0.8f, 0.9f, true);
                         // 막히거나 빗나가면 낙담한다.
                         if (!scored && after > 0.6f) figure.Dejected(t, Mathf.Clamp01((after - 0.6f) / 0.5f));
                         continue;

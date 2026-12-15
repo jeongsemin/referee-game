@@ -205,7 +205,7 @@ namespace RefereeGame.Game
                         float run = Mathf.Clamp01(t / StrikeTime);
                         figure.Place(set - aim * 3.5f * (1f - run), aim);
                         if (run < 1f) figure.Run(3.5f * run, 4f);
-                        figure.Kick((t - (StrikeTime - 0.36f)) / 0.8f);   // 진행 0.45에서 발이 공에 닿는다
+                        figure.Kick((t - (StrikeTime - 0.36f)) / 0.8f, 1f, true);   // 진행 0.45에서 발이 공에 닿는다
                         continue;
                     }
                 }

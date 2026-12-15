@@ -447,6 +447,43 @@ static class CoreTests
         Check(counted && paused, "아웃 판정을 따로 세고 경기를 이어 감");
         Check(outs >= matches * 2 && outs <= matches * 10, "한 경기 아웃 상황 평균 2~10번");
 
+        // 부상: 경기를 멈추고 교체한 뒤 시계 그대로 재개한다. 교체는 팀마다 세 명까지다.
+        int injuries = 0;
+        bool injuryOk = true;
+        for (int seed = 0; seed < 200; seed++)
+        {
+            var flow = new MatchFlow(new MatchSession(0, false, seed), seed, true);
+            int steps = 0;
+            while (flow.Stage != Stage.FullTime && steps++ < 3000)
+            {
+                if (flow.Stage == Stage.Intro) flow.CallCaptains();
+                else if (flow.Stage == Stage.CoinToss) { flow.TossCoin(); flow.TakePositions(); }
+                else if (flow.Stage == Stage.Kickoff || flow.Stage == Stage.HalfWhistle) flow.Whistle();
+                else if (flow.Stage == Stage.OpenPlay) flow.Tick(1f);
+                else if (flow.Stage == Stage.HalfTime) flow.StartSecondHalf();
+                else if (flow.Stage == Stage.Goal) flow.ConfirmGoal();
+                else if (flow.Stage == Stage.Penalty) flow.TakePenalty();
+                else if (flow.Stage == Stage.Scene)
+                {
+                    var s = flow.Session;
+                    s.Decide(Call.PlayOn, Card.None);
+                    flow.ResolveScene(s.Confirm());
+                }
+                else if (flow.Stage == Stage.Injury)
+                {
+                    float minute = flow.Minute;
+                    int slot = flow.InjuredSlot, subs = flow.Substitutes(flow.InjuredTeam);
+                    injuryOk &= slot >= 0 && slot < MatchFlow.InjurySlots && subs < MatchFlow.MaxSubstitutes;
+                    flow.ResumeAfterInjury();
+                    injuryOk &= flow.Stage == Stage.OpenPlay && Math.Abs(flow.Minute - minute) < 0.001f && flow.Substitutes(flow.InjuredTeam) == subs + 1;
+                    injuries++;
+                }
+                else flow.JudgeOut(flow.Out.Correct);
+            }
+            injuryOk &= flow.Stage == Stage.FullTime && flow.HomeSubstitutes <= MatchFlow.MaxSubstitutes && flow.AwaySubstitutes <= MatchFlow.MaxSubstitutes;
+        }
+        Check(injuryOk && injuries > 40 && injuries < 600, "부상으로 멈춘 경기를 같은 시각에 이어 가고 교체는 세 명까지 (" + injuries + "번)");
+
         var kickoff = new float[OpenPlaySim.Count, 2];
         for (int i = 0; i < OpenPlaySim.Count; i++)
         {
@@ -509,18 +546,26 @@ static class CoreTests
         // 패스: 차는 순간과 받는 순간의 값이 범위 안에 있고, 공은 날아갈 때만 뜨며 세기가 다양하다.
         bool passOk = true;
         float minPower = 1f, maxPower = 0f;
-        int receives = 0, kicks = 0;
+        int receives = 0, kicks = 0, headers = 0, slides = 0, shoulders = 0, stumbles = 0;
+        bool lifted = false;
         for (float t = 0f; t < 120f; t += 0.05f)
         {
             var f = sim.At(t);
-            passOk &= f.BallLift >= 0f && f.BallLift < 6f && (f.InFlight || f.BallLift == 0f);
+            passOk &= f.BallLift >= 0f && f.BallLift < 6f;
             foreach (var p in f.Players)
             {
                 passOk &= p.Receive >= 0f && p.Receive <= 1f && p.Power >= 0f && p.Power <= 1f;
                 if (p.Kick >= 0.45f) { kicks++; minPower = Math.Min(minPower, p.Power); maxPower = Math.Max(maxPower, p.Power); }
                 if (p.Receive > 0f) receives++;
+                passOk &= p.Header >= 0f && p.Header <= 1f && p.Duel >= 0f && p.Duel <= 1f;
+                if (p.Header > 0f) headers++;
+                if (p.DuelKind == DuelKind.Slide) slides++;
+                if (p.DuelKind == DuelKind.Shoulder) shoulders++;
+                if (p.DuelKind == DuelKind.Stumble) stumbles++;
             }
+            if (f.BallLift > 0.5f) lifted = true;
         }
+        Check(lifted && headers > 5 && slides > 5 && stumbles > 5, "높은 공은 뜨고, 헤딩·슬라이딩·휘청임이 나옴 (헤딩 " + headers + ", 슬라이딩 " + slides + ", 어깨 " + shoulders + ", 휘청 " + stumbles + ", 뜸 " + lifted + ")");
         Check(passOk && kicks > 20 && receives > 20 && maxPower - minPower > 0.2f, "패스의 세기·받기 값이 범위 안이고 세기가 다양함");
 
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");

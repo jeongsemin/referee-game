@@ -130,8 +130,7 @@ namespace RefereeGame.Game
                 figure.Place(Vector3.Lerp(from, toAt[i], moved), path);
                 // 도착할 때쯤 장면에서 바라보던 방향으로 돌아선다.
                 figure.Root.localRotation = Quaternion.Slerp(figure.Root.localRotation, toFacing[i], Mathf.SmoothStep(0, 1, (k - 0.7f) / 0.3f));
-                if (speed > 0.6f) figure.Run(length * moved * OpenPlaySim.Effort(speed), speed);
-                else figure.Idle(time, Stance.Relaxed, 1f);
+                figure.Gait(length * moved * OpenPlaySim.Effort(speed), speed, time, Stance.Relaxed, 1f);
             }
 
             var ballAt = Vector3.Lerp(fromBall, toBall, ease);
