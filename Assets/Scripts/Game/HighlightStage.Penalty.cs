@@ -174,6 +174,9 @@ namespace RefereeGame.Game
             Head(eye, focus, 5f, 0, 0, Mathf.Lerp(Mathf.Lerp(46f, 36f, follow), SettledView, turn));
         }
 
+        // 차기 전 골라인에서 좌우로 움직이는 폭. 골키퍼마다 다르다.
+        static float LineShuffle(PlayerFigure keeper, float t) { return Mathf.Sin(t * 1.7f) * (0.15f + 0.5f * keeper.Nerve); }
+
         // 골라인 위의 골키퍼를 움직이고 그에 맞는 공의 자리를 돌려준다.
         Vector3 PosePenaltyKeeper(float t, float kick, bool scored, Vector3 spot, Vector3 target)
         {
@@ -190,8 +193,7 @@ namespace RefereeGame.Game
             if (dive <= 0)
             {
                 // 차기 전에는 골라인에서 좌우로 조금씩 움직이며 키커를 흔든다.
-                float shuffle = Mathf.Sin(t * 1.7f) * (0.15f + 0.5f * figure.Nerve);
-                figure.Place(at + new Vector3(shuffle, 0, 0), back);
+                figure.Place(at + new Vector3(LineShuffle(figure, t), 0, 0), back);
                 figure.Set(t);
             }
             else
@@ -199,7 +201,7 @@ namespace RefereeGame.Game
                 // 막은 뒤에는 한쪽 무릎을 짚고 일어나 기뻐한다. 먹힌 뒤에는 한동안 누워 땅을 치다가 일어나 낙담한다.
                 float lying = kick - PenaltyResolveTime - 0.5f;
                 float up = scored ? Mathf.Clamp01((lying - 1.4f) / 1.5f) : Mathf.Clamp01((kick - PenaltySavedTime + 1.1f) / 1.1f);
-                var shuffled = at + new Vector3(Mathf.Sin(t * 1.7f) * (0.15f + 0.5f * figure.Nerve) * (1f - Mathf.Clamp01(dive * 8f)), 0, 0);
+                var shuffled = at + new Vector3(LineShuffle(figure, t) * (1f - Mathf.Clamp01(dive * 8f)), 0, 0);
                 figure.Place(shuffled + move * dive + Vector3.down * (0.4f * drop * (1f - Mathf.Clamp01(up * 2f))), back);
                 figure.Dive(dive, side);
                 if (scored && lying > 0) figure.Pound(lying, side, Mathf.Clamp01(lying / 0.3f) * (1f - Mathf.Clamp01((lying - 1.1f) / 0.3f)));

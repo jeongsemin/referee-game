@@ -286,7 +286,7 @@ namespace RefereeGame.Game
             focus = Vector3.Lerp(focus, meet, turn);
             // 날아가는 동안 골망 쪽으로 당겨 보고, 고개를 돌리며 평소 화각으로 돌아온다.
             float view = Mathf.Lerp(Mathf.Lerp(52f, 34f, follow), SettledView, turn);
-            Head(new Vector3(-9f * mirror, 1.72f, end * (16f + eyeBack)), focus, Mathf.Lerp(4f, 7f, turn), 0, 0, view);
+            Head(Eye(end) + Vector3.up * 1.72f, focus, Mathf.Lerp(4f, 7f, turn), 0, 0, view);
         }
 
         // 실점한 골키퍼는 공을 보고 준비하다가 반대쪽으로 몸을 날려 넘어진다.
@@ -326,7 +326,7 @@ namespace RefereeGame.Game
             }
         }
 
-        // 환호하는 선수가 바라보는 심판의 눈 높이 위치
+        // 득점 장면에서 심판이 서 있는 자리(바닥 기준). 환호하는 선수가 이쪽을 본다.
         Vector3 Eye(float end) { return new Vector3(-9f * mirror, 0, end * (16f + eyeBack)); }
 
         /// <summary>fromTunnel이 true이면(후반 시작) 선수들이 터널에서 걸어 나와 자리로 간다.</summary>
