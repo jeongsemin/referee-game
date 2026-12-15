@@ -25,6 +25,9 @@ namespace RefereeGame.Game
         float lastSpeed, accel;   // 가속과 감속(m/s²). 몸이 쏠리는 데 쓴다.
         float headYaw, headPitch;
         readonly bool leftFooted;
+        // 득점을 기뻐하는 법과 실점에 낙담하는 법, 골키퍼의 서는 폭·무릎·팔과 몸을 날리는 버릇. 번호와 팀으로 정해진다.
+        readonly int celebration, dejection;
+        readonly float keepSpread, keepBend, keepArms, diveLean, diveHeight, diveTrail;
 
         public PlayerFigure(Transform parent, Color shirt, Color shorts, int number)
         {
@@ -41,6 +44,14 @@ namespace RefereeGame.Game
             leanBias = -3f + 7f * Trait(seed, 8);
             float rest = Trait(seed, 9);
             leftFooted = Trait(seed, 10) < 0.2f;
+            celebration = Mathf.Min(3, (int)(Trait(seed, 11) * 4f));
+            dejection = Mathf.Min(3, (int)(Trait(seed, 12) * 4f));
+            keepSpread = 3f + 6f * Trait(seed, 13);
+            keepBend = 22f + 14f * Trait(seed, 14);
+            keepArms = 13f + 11f * Trait(seed, 15);
+            diveLean = 78f + 10f * Trait(seed, 16);
+            diveHeight = 0.8f + 0.3f * Trait(seed, 17);
+            diveTrail = 125f + 47f * Trait(seed, 18);
             RestStance = rest < 0.4f ? Stance.Relaxed : rest < 0.7f ? Stance.HandsOnHips : Stance.HandsBack;
             Root = new GameObject("Player " + number).transform;
             Root.SetParent(parent, false);
@@ -278,16 +289,27 @@ namespace RefereeGame.Game
         {
             float jump = Mathf.Sin(amount * Mathf.PI * 0.75f);
             float push = Mathf.Sin(amount * Mathf.PI);
-            body.localRotation = Quaternion.Euler(0, 0, -side * 84f * amount);
-            body.localPosition = new Vector3(0, 0.85f * jump - 0.1f * (1f - amount), 0);
+            body.localRotation = Quaternion.Euler(0, 0, -side * diveLean * amount);
+            body.localPosition = new Vector3(0, 0.85f * diveHeight * jump - 0.1f * (1f - amount), 0);
             chest.localRotation = Quaternion.Euler(0, 0, -side * 14f * amount);
-            leftArm.localRotation = Quaternion.Euler(-10f, 0, -172f * amount);
-            rightArm.localRotation = Quaternion.Euler(-10f, 0, 172f * amount);
+            // 공 쪽 팔은 끝까지 뻗고 반대 팔은 골키퍼마다 덜 뻗는다.
+            leftArm.localRotation = Quaternion.Euler(-10f, 0, -(side < 0 ? 172f : diveTrail) * amount);
+            rightArm.localRotation = Quaternion.Euler(-10f, 0, (side > 0 ? 172f : diveTrail) * amount);
             leftElbow.localRotation = rightElbow.localRotation = Quaternion.identity;
             // 차고 오른 뒤 한쪽 다리는 뻗고 반대쪽은 접힌다.
             (side > 0 ? leftLeg : rightLeg).localRotation = Quaternion.Euler(-35f * amount, 0, 0);
             (side > 0 ? leftKnee : rightKnee).localRotation = Quaternion.Euler(75f * amount, 0, 0);
             (side > 0 ? rightLeg : leftLeg).localRotation = Quaternion.Euler(18f * push, 0, side * 12f * amount);
+        }
+
+        /// <summary>다이빙해 쓰러진 채(Dive 1 다음) 땅을 치며 분해한다. 공 반대쪽 팔을 올렸다 내리친다.</summary>
+        public void Pound(float time, float side, float weight)
+        {
+            float hit = Mathf.Abs(Mathf.Sin(time * 4.2f));
+            var trailing = side > 0 ? leftArm : rightArm;
+            float sign = side > 0 ? -1f : 1f;
+            Mix(trailing, -10f, 0, sign * (172f - 105f * hit), weight);
+            Mix(head, 22f, 0, 0, weight);
         }
 
         /// <summary>두 손의 가운데(월드 좌표). 던지기 전의 공을 여기에 둔다.</summary>
@@ -330,14 +352,98 @@ namespace RefereeGame.Game
         }
 
         /// <summary>득점 세리머니: 두 팔을 치켜들고 뛰어오른다. 뛰는 동작 위에 겹쳐 쓸 수 있다.</summary>
-        public void Celebrate(float time)
+        public void Celebrate(float time) { Celebrate(time, 1f); }
+
+        /// <summary>
+        /// 기뻐하는 법은 선수마다 다르다: 두 팔 번쩍, 주먹 쥐고 흔들기, 팔 벌려 달리기, 얼싸안기.
+        /// weight(0~1)만큼 지금 자세 위에 겹치므로 서서히 시작하거나 달리면서 쓸 수 있다.
+        /// </summary>
+        public void Celebrate(float time, float weight)
         {
+            if (weight <= 0f) return;
             float hop = Mathf.Abs(Mathf.Sin(time * 6.5f));
-            body.localPosition = new Vector3(0, 0.22f * hop, 0);
-            chest.localRotation = Quaternion.Euler(-14f, 8f * Mathf.Sin(time * 3.2f), 0);
-            leftArm.localRotation = Quaternion.Euler(-15f, 0, -145f - 15f * hop);
-            rightArm.localRotation = Quaternion.Euler(-15f, 0, 145f + 15f * hop);
-            leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(-30f + 20f * hop, 0, 0);
+            float beat = Mathf.Sin(time * 6.5f);
+            float sway = Mathf.Sin(time * 3.2f);
+            float lift = 0.22f;
+            Vector3 chestTo, leftTo, rightTo, leftElbowTo, rightElbowTo;
+            switch (celebration)
+            {
+                case 1:   // 주먹을 쥐고 번갈아 치켜든다.
+                    lift = 0.18f;
+                    chestTo = new Vector3(-6f, 14f * sway, 0);
+                    leftTo = new Vector3(-25f, 0, -50f - 20f * Mathf.Max(0, beat));
+                    rightTo = new Vector3(-40f, 0, 120f + 35f * Mathf.Max(0, -beat));
+                    leftElbowTo = new Vector3(-95f, 0, 0);
+                    rightElbowTo = new Vector3(-20f - 55f * Mathf.Max(0, beat), 0, 0);
+                    break;
+                case 2:   // 두 팔을 수평으로 벌리고 몸을 기울인다.
+                    lift = 0.1f;
+                    chestTo = new Vector3(-4f, 0, 14f * sway);
+                    leftTo = new Vector3(-6f, 0, -88f - 6f * sway);
+                    rightTo = new Vector3(-6f, 0, 88f - 6f * sway);
+                    leftElbowTo = rightElbowTo = new Vector3(-8f, 0, 0);
+                    break;
+                case 3:   // 두 팔을 앞으로 모아 동료를 끌어안으려 한다.
+                    lift = 0.14f;
+                    chestTo = new Vector3(10f, 9f * sway, 0);
+                    leftTo = new Vector3(-70f - 10f * hop, 0, -22f);
+                    rightTo = new Vector3(-70f - 10f * hop, 0, 22f);
+                    leftElbowTo = new Vector3(-40f, 0, 25f);
+                    rightElbowTo = new Vector3(-40f, 0, -25f);
+                    break;
+                default:   // 두 팔을 치켜들고 뛴다.
+                    chestTo = new Vector3(-14f, 8f * sway, 0);
+                    leftTo = new Vector3(-15f, 0, -145f - 15f * hop);
+                    rightTo = new Vector3(-15f, 0, 145f + 15f * hop);
+                    leftElbowTo = rightElbowTo = new Vector3(-30f + 20f * hop, 0, 0);
+                    break;
+            }
+            body.localPosition = Vector3.Lerp(body.localPosition, new Vector3(0, lift * hop, 0), weight);
+            Mix(chest, chestTo.x, chestTo.y, chestTo.z, weight);
+            Mix(leftArm, leftTo.x, leftTo.y, leftTo.z, weight);
+            Mix(rightArm, rightTo.x, rightTo.y, rightTo.z, weight);
+            Mix(leftElbow, leftElbowTo.x, leftElbowTo.y, leftElbowTo.z, weight);
+            Mix(rightElbow, rightElbowTo.x, rightElbowTo.y, rightElbowTo.z, weight);
+        }
+
+        /// <summary>
+        /// 실점한 선수의 낙담. 선수마다 다르다: 고개 숙이고 허리에 손, 머리를 감싸 쥠, 무릎에 손 짚고 숙임, 하늘을 봄.
+        /// 편한 자세 위에 weight(0~1)만큼 겹친다.
+        /// </summary>
+        public void Dejected(float time, float weight)
+        {
+            Ready(time);
+            if (weight <= 0f) return;
+            float slow = Mathf.Sin(time * 0.9f + variation * 31f);
+            switch (dejection)
+            {
+                case 1:   // 두 손으로 머리를 감싼다.
+                    Mix(leftArm, -150f, 0, -18f, weight);
+                    Mix(rightArm, -150f, 0, 18f, weight);
+                    Mix(leftElbow, -125f, 0, 0, weight);
+                    Mix(rightElbow, -125f, 0, 0, weight);
+                    Mix(chest, 10f + 2f * slow, 0, 0, weight);
+                    Mix(head, 12f, 0, 0, weight);
+                    break;
+                case 2:   // 허리를 숙이고 무릎에 손을 짚는다.
+                    Mix(chest, 40f + 3f * slow, 0, 0, weight);
+                    Mix(leftKnee, 18f, 0, 0, weight);
+                    Mix(rightKnee, 18f, 0, 0, weight);
+                    Mix(leftArm, 22f, 0, -6f, weight);
+                    Mix(rightArm, 22f, 0, 6f, weight);
+                    Mix(leftElbow, -18f, 0, 0, weight);
+                    Mix(rightElbow, -18f, 0, 0, weight);
+                    Mix(head, -22f, 0, 0, weight);
+                    break;
+                case 3:   // 허리에 손을 얹고 하늘을 올려다본다.
+                    Idle(time, Stance.HandsOnHips, weight);
+                    Mix(head, -24f, 6f * slow, 0, weight);
+                    break;
+                default:  // 허리에 손을 얹고 고개를 떨군다.
+                    Idle(time, Stance.HandsOnHips, weight);
+                    Mix(head, 24f, 8f * slow, 0, weight);
+                    break;
+            }
         }
 
         /// <summary>
@@ -513,12 +619,13 @@ namespace RefereeGame.Game
             body.localPosition = new Vector3(0.035f * sway, -0.045f + 0.025f * bob, 0);
             body.localRotation = Quaternion.Euler(6f, 0, 0);
             chest.localRotation = Quaternion.Euler(7f, 7f * sway, 0);
-            leftLeg.localRotation = Quaternion.Euler(-20f, 0, -5f);
-            rightLeg.localRotation = Quaternion.Euler(-20f, 0, 5f);
-            leftKnee.localRotation = Quaternion.Euler(28f + 6f * sway, 0, 0);
-            rightKnee.localRotation = Quaternion.Euler(28f - 6f * sway, 0, 0);
-            leftArm.localRotation = Quaternion.Euler(-12f + 5f * bob, 0, -17f);
-            rightArm.localRotation = Quaternion.Euler(-12f + 5f * bob, 0, 17f);
+            // 골키퍼마다 다리를 벌리는 폭, 무릎을 굽히는 정도, 팔을 벌리는 폭이 다르다.
+            leftLeg.localRotation = Quaternion.Euler(-20f, 0, -keepSpread);
+            rightLeg.localRotation = Quaternion.Euler(-20f, 0, keepSpread);
+            leftKnee.localRotation = Quaternion.Euler(keepBend + 6f * sway, 0, 0);
+            rightKnee.localRotation = Quaternion.Euler(keepBend - 6f * sway, 0, 0);
+            leftArm.localRotation = Quaternion.Euler(-12f + 5f * bob, 0, -keepArms);
+            rightArm.localRotation = Quaternion.Euler(-12f + 5f * bob, 0, keepArms);
             leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(-45f, 0, 0);
         }
 

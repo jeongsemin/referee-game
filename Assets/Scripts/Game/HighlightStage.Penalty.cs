@@ -140,7 +140,9 @@ namespace RefereeGame.Game
                 }
 
                 figure.Place(set, new Vector3(spot.x, 0, spot.z) - set);
-                figure.Idle(t + i * 0.4f, i % 3 == 0 ? Stance.HandsOnHips : Stance.Relaxed, 1f);
+                // 골이 들어간 뒤 실점한 팀은 낙담한다.
+                if (scored && after > 0 && !red) figure.Dejected(t + i * 0.4f, Mathf.Clamp01((after - 0.3f) / 0.7f));
+                else figure.Idle(t + i * 0.4f, i % 3 == 0 ? Stance.HandsOnHips : Stance.Relaxed, 1f);
             }
 
             PoseKeepersWaiting(t);

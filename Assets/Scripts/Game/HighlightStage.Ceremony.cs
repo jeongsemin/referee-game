@@ -193,7 +193,9 @@ namespace RefereeGame.Game
                     continue;
                 }
 
-                var to = scored ? meet + Quaternion.Euler(0, i % Size * 36f + 18f, 0) * new Vector3(0, 0, 2.4f)
+                // 골을 넣은 선수가 환호의 중심이고, 동료들은 그 둘레로 모인다.
+                bool star = scored && i % Size == 8;
+                var to = star ? meet : scored ? meet + Quaternion.Euler(0, i % Size * 36f + 18f, 0) * new Vector3(0, 0, 2.4f)
                     : Vector3.Lerp(set, new Vector3(set.x, 0, end * 11f), 0.5f);
                 float length = Vector3.Distance(set, to);
                 float seconds = Mathf.Max(0.6f, length / (scored ? 6f : 2.2f)) * Pace(i);
@@ -203,16 +205,20 @@ namespace RefereeGame.Game
                 {
                     figure.Place(at, to - set);
                     figure.Run(length * gather, length / seconds);
+                    // 달리면서부터 팔을 들어 기뻐한다.
+                    if (scored) figure.Celebrate(t + i * 0.2f, 0.7f * Mathf.Clamp01(after / 0.35f));
                 }
                 else
                 {
-                    figure.Place(at, scored ? meet - at : -at);
+                    figure.Place(at, star ? Eye(end) - at : scored ? meet - at : -at);
                     if (scored) figure.Celebrate(t + i * 0.2f);
-                    else figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((after - seconds) / 0.6f));
+                    else figure.Dejected(t, Mathf.Clamp01((after - seconds) / 0.6f));
                 }
             }
 
             PoseKeepersWaiting(t);
+            // 득점한 팀의 골키퍼도 먼 골문 앞에서 주먹을 쥐고 기뻐한다.
+            goalkeepers[end < 0 ? 1 : 0].Celebrate(t, Mathf.Clamp01((after - 0.6f) / 0.6f) * 0.6f);
             PoseBeatenKeeper(t, end, strikeAt);
 
             // 공: 차기 전에는 제자리, 맞은 뒤에는 포물선으로 날아가 골망을 흔들고 떨어진다.
@@ -243,11 +249,25 @@ namespace RefereeGame.Game
             var facing = new Vector3(strikeAt.x, 0, strikeAt.z) - at;
             float dive = Mathf.Clamp01((t - StrikeTime - 0.15f) / 0.55f);
             float drop = Mathf.SmoothStep(0, 1, (t - StrikeTime - 0.7f) / 0.4f);
+            // 한동안 누워 땅을 치다가 무릎을 짚고 일어나 낙담한 채 선다.
+            float lying = t - StrikeTime - 1.1f;
+            float riseAt = 1.6f, riseFor = 1.5f;
+            float rise = Mathf.Clamp01((lying - riseAt) / riseFor);
+            float side = -end * mirror;
             figure.Reset();
-            figure.Place(at + new Vector3(1.1f * mirror * dive, -0.4f * drop, 0), facing);
-            if (dive > 0) figure.Dive(dive, -end * mirror);
-            else figure.Set(t);
+            figure.Place(at + new Vector3(1.1f * mirror * dive, -0.4f * drop * (1f - Mathf.Clamp01(rise / 0.3f)), 0), facing);
+            if (dive <= 0) { figure.Set(t); return; }
+            figure.Dive(dive, side);
+            if (lying > 0) figure.Pound(lying, side, Mathf.Clamp01(lying / 0.3f) * (1f - Mathf.Clamp01((lying - riseAt + 0.3f) / 0.3f)));
+            if (rise > 0)
+            {
+                figure.KneelUp(rise);
+                if (rise >= 1f) figure.Dejected(t, Mathf.Clamp01((lying - riseAt - riseFor) / 0.6f));
+            }
         }
+
+        // 환호하는 선수가 바라보는 심판의 눈 높이 위치
+        Vector3 Eye(float end) { return new Vector3(-9f * mirror, 0, end * (16f + eyeBack)); }
 
         public void LoadKickoff()
         {
