@@ -538,6 +538,9 @@ static class CoreTests
                 else if (flow.Stage == Stage.Injury) flow.ResumeAfterInjury();
                 else flow.JudgeOut(flow.Out.Correct);
             }
+            int logged = 0, loggedRight = 0;
+            foreach (var rec in flow.ChallengeLog) { logged++; if (rec.Right) loggedRight++; }
+            challengeOk &= logged == flow.ChallengeCalls && loggedRight == flow.ChallengeCorrect;
             challengeOk &= flow.Stage == Stage.FullTime && flow.Session.SentOff(Side.Attack) <= 3 && flow.Session.SentOff(Side.Defence) <= 3;
         }
         Check(challengeOk && offered > 60 && fouls > offered / 5 && fouls < offered * 9 / 10 && rightCalls > 0 && rightCalls < calls,

@@ -577,6 +577,11 @@ namespace RefereeGame.Game
                         + "    내 판정 " + CallName(v.Call) + " / " + CardName(v.Card) + (v.TimedOut ? " (시간 초과)" : "")
                         + (v.Changed ? "\n      (번복 전 " + CallName(v.OriginalCall) + " / " + CardName(v.OriginalCard) + ")" : ""), label);
                 }
+                if (flow.ChallengeLog.Count > 0)
+                {
+                    GUILayout.Label("경기 중 몸싸움 판정", title);
+                    foreach (var c in flow.ChallengeLog) GUILayout.Label(ChallengeLine(c), label);
+                }
                 GUILayout.EndScrollView();
                 if (Button("메뉴로"))
                 {
@@ -639,6 +644,17 @@ namespace RefereeGame.Game
                 case Call.Offside: return "오프사이드";
                 default: return "계속 진행";
             }
+        }
+
+        static string ChallengeLine(MatchFlow.ChallengeRecord c)
+        {
+            string kind = c.Kind == DuelKind.Slide ? "슬라이딩" : c.Kind == DuelKind.Shoulder ? "어깨 싸움" : "몸싸움";
+            string team = c.Team == Side.Attack ? "홍룡 FC" : "청해 FC";
+            string truth = c.Foul ? "파울 / " + CardName(c.CorrectCard) + (c.Accumulated ? " (경고 누적)" : "") : "정상";
+            string mine = c.Call ? "파울 / " + CardName(c.Card) : "정상";
+            string result = c.Dismissed ? "  → " + team + " 선수 퇴장" : "";
+            return c.Clock + "  " + (c.Right ? "[정확]" : c.Call == c.Foul ? "[카드 오류]" : "[오심]") + "  " + team + " " + kind
+                + "\n      정답 " + truth + "    내 판정 " + mine + result;
         }
 
         static string CardName(Card c)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace RefereeGame.Core
 {
@@ -153,6 +154,24 @@ namespace RefereeGame.Core
         public int ChallengeDismissedSlot { get; private set; }
         readonly int[] openYellows = new int[OpenPlaySim.Count];
 
+        /// <summary>보고서에 싣는 몸싸움 판정 한 건.</summary>
+        public struct ChallengeRecord
+        {
+            public string Clock;
+            public Side Team;          // 공을 뺏은 팀
+            public DuelKind Kind;
+            public bool Foul;          // 실제로 파울이었나
+            public Card CorrectCard;
+            public bool Accumulated;
+            public bool Call;          // 내 판정(파울이면 true)
+            public Card Card;          // 내가 준 카드
+            public Card Applied;       // 실제 적용된 카드
+            public bool Dismissed;
+            public bool Right;
+        }
+        readonly List<ChallengeRecord> challengeLog = new List<ChallengeRecord>();
+        public IList<ChallengeRecord> ChallengeLog { get { return challengeLog; } }
+
         /// <summary>일반 진행 중 몸싸움이 끝났다. 휘슬을 불 상황이면 경기를 멈추고 true. 한 구간에 한 번까지다.</summary>
         public bool OfferChallenge(DuelEvent duel)
         {
@@ -189,6 +208,18 @@ namespace RefereeGame.Core
             ChallengeCardRight = !foul || card == ChallengeCorrectCard;
             ChallengeRight = ChallengeCallRight && ChallengeCardRight;
             if (ChallengeRight) ChallengeCorrect++;
+            var record = new ChallengeRecord
+            {
+                Clock = Clock,
+                Team = ChallengeTeam,
+                Kind = Challenge.Kind,
+                Foul = Challenge.Foul,
+                CorrectCard = ChallengeCorrectCard,
+                Accumulated = ChallengeAccumulated,
+                Call = foul,
+                Card = card,
+                Right = ChallengeRight,
+            };
             string team = ChallengeTeam == Side.Attack ? "홍룡 FC" : "청해 FC";
             string fouled = ChallengeTeam == Side.Attack ? "청해 FC" : "홍룡 FC";
             ChallengeApplied = Card.None;
@@ -216,6 +247,9 @@ namespace RefereeGame.Core
                 Event = team + " 파울" + how + ", " + fouled + " 프리킥으로 재개";
             }
             else Event = "정상적인 몸싸움, 경기 속개";
+            record.Applied = ChallengeApplied;
+            record.Dismissed = ChallengeDismissedSlot >= 0;
+            challengeLog.Add(record);
             Stage = Stage.OpenPlay;
         }
 
