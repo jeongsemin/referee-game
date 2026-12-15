@@ -112,7 +112,9 @@ namespace RefereeGame.Game
                 openPlayers[i].Idle(t, i % 4 == 2 ? Stance.Relaxed : Stance.HandsBack, Mathf.Clamp01((t - i % Size * 0.32f - IntroWalk) / 0.6f));
             }
             PoseKeepersWaiting(t);
-            Head(IntroEye, new Vector3(1.5f, 0, 0), 5f, 0, 0, SettledView);
+            // 멀리서 걸어 나오는 모습이 작지 않게 처음에는 화각을 좁혀 당겨 보다가, 줄이 서는 동안 평소 화각으로 넓힌다.
+            float widen = Mathf.SmoothStep(0, 1, (t - 0.5f) / (IntroWalk + 1.5f));
+            Head(IntroEye, new Vector3(1.5f, 0, 0), 5f, 0, 0, Mathf.Lerp(30f, SettledView, widen));
         }
 
         /// <summary>두 주장만 남아 동전을 본다. tossed는 던진 뒤 지난 시간이고 던지기 전은 음수다.</summary>
