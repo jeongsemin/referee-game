@@ -201,15 +201,23 @@ namespace RefereeGame.Game
                 {
                     // 파울로 넘어진 선수: 달리던 자세에서 앞으로 쓰러지고, 뒹굴다가 일어난다.
                     figure.PlaceSmooth(at, speed > 0.6f ? new Vector3(state.VelocityX, 0, state.VelocityZ) : Vector3.zero, Time.deltaTime);
-                    const float FallPart = 0.17f, LiePart = 0.7f, Entry = 0.08f;
+                    // 쓰러지는 데 0.4초, 일어나는 데 1초. 심하게 넘어질수록 그 사이에 오래 누워 있다.
+                    float seconds = OpenPlaySim.FallSeconds(state.Severity);
+                    float fallPart = 0.4f / seconds, upStart = 1f - 1f / seconds, entry = 0.2f / seconds;
                     float p = state.Duel;
+                    bool flail = state.Severity >= 1;
                     // 달리던 자세를 먼저 잡아 두고, 넘어지는 자세로 이어서 바뀐다.
                     figure.Gait(state.Stride * OpenPlaySim.Effort(speed), speed, t, figure.RestStance, Mathf.Clamp01((0.6f - speed) / 0.4f));
                     figure.Remember();
-                    if (p < FallPart) figure.Fall(Mathf.SmoothStep(0, 1, p / FallPart), false);
-                    else if (p < LiePart) figure.Writhe((p - FallPart) * OpenPlaySim.FallLength);
-                    else figure.GetUp((p - LiePart) / (1f - LiePart), 1f, false);
-                    if (p < Entry) figure.BlendFromRemembered(Mathf.SmoothStep(0, 1, p / Entry));
+                    if (p < fallPart) figure.Fall(Mathf.SmoothStep(0, 1, p / fallPart), flail);
+                    else if (p < upStart)
+                    {
+                        // 일어나지 못할 만큼 아프면 다리를 잡고 뒹군다.
+                        if (state.Severity >= 2) figure.Writhe((p - fallPart) * seconds);
+                        else figure.Fall(1f, flail);
+                    }
+                    else figure.GetUp((p - upStart) / (1f - upStart), 1f, false);
+                    if (p < entry) figure.BlendFromRemembered(Mathf.SmoothStep(0, 1, p / entry));
                     continue;
                 }
                 figure.PlaceSmooth(at, speed > 0.6f ? new Vector3(state.VelocityX, 0, state.VelocityZ) : ballAt - at, Time.deltaTime);

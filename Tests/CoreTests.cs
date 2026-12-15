@@ -485,7 +485,8 @@ static class CoreTests
         Check(injuryOk && injuries > 40 && injuries < 600, "부상으로 멈춘 경기를 같은 시각에 이어 가고 교체는 세 명까지 (" + injuries + "번)");
 
         // 몸싸움 판정: 일반 진행 중 휘슬을 불 수 있는 몸싸움이 나오고, 파울과 정상이 섞이며, 판정이 경기를 잇는다.
-        int offered = 0, fouls = 0, rightCalls = 0, calls = 0;
+        int offered = 0, fouls = 0, rightCalls = 0, calls = 0, yellowFouls = 0, redFouls = 0, dismissals = 0;
+        bool heroless = false;
         bool challengeOk = true;
         for (int seed = 0; seed < 120; seed++)
         {
@@ -503,7 +504,7 @@ static class CoreTests
                 else if (flow.Stage == Stage.OpenPlay)
                 {
                     flow.Tick(0.5f);
-                    duelSim.Variation = flow.Bridge;
+                    duelSim.Variation = seed + flow.Bridge;
                     DuelEvent ev;
                     if (duelSim.DuelBetween(simTime, simTime + 0.5f, out ev) && flow.OfferChallenge(ev))
                     {
@@ -512,7 +513,13 @@ static class CoreTests
                         challengeOk &= ev.Trigger > ev.Start && flow.Stage == Stage.Challenge;
                         float minute = flow.Minute;
                         bool answer = steps % 2 == 0 ? ev.Foul : !ev.Foul;   // 맞게도 틀리게도 판정한다
-                        flow.JudgeChallenge(answer);
+                        var shown = answer ? (steps % 4 == 0 ? Card.None : flow.ChallengeCorrectCard) : Card.None;
+                        if (ev.Foul && ev.Card == Card.Yellow) yellowFouls++;
+                        if (ev.Foul && ev.Card == Card.Red) redFouls++;
+                        if (flow.ChallengeCorrectCard == Card.Red && !flow.ChallengeCanDismiss) heroless = true;
+                        flow.JudgeChallenge(answer, shown);
+                        if (flow.ChallengeApplied == Card.Red) dismissals++;
+                        challengeOk &= flow.ChallengeCardRight == (!answer || shown == flow.ChallengeCorrectCard);
                         calls++;
                         if (answer == ev.Foul) rightCalls++;
                         challengeOk &= flow.Stage == Stage.OpenPlay && Math.Abs(flow.Minute - minute) < 0.001f;
@@ -531,10 +538,21 @@ static class CoreTests
                 else if (flow.Stage == Stage.Injury) flow.ResumeAfterInjury();
                 else flow.JudgeOut(flow.Out.Correct);
             }
-            challengeOk &= flow.Stage == Stage.FullTime && flow.ChallengeCalls == flow.ChallengeCorrect + (flow.ChallengeCalls - flow.ChallengeCorrect);
+            challengeOk &= flow.Stage == Stage.FullTime && flow.Session.SentOff(Side.Attack) <= 3 && flow.Session.SentOff(Side.Defence) <= 3;
         }
         Check(challengeOk && offered > 60 && fouls > offered / 5 && fouls < offered * 9 / 10 && rightCalls > 0 && rightCalls < calls,
             "몸싸움 판정이 나오고 파울과 정상이 섞이며 경기를 잇는다 (" + offered + "번, 파울 " + fouls + ", 정확 " + rightCalls + ")");
+        Check(yellowFouls > 5 && !heroless && challengeOk,
+            "파울의 심한 정도가 나뉘고 퇴장은 카드 대상 선수에게만 간다 (경고감 " + yellowFouls + ", 퇴장감 " + redFouls + ", 퇴장 " + dismissals + ")");
+
+        // 일반 진행 중 퇴장은 장면 판정의 퇴장 수에 더해지며 3명까지 센다.
+        var booking = new MatchSession(0, false, 5);
+        booking.DismissOpenPlay(Side.Defence);
+        bool bookOk = booking.SentOff(Side.Defence) == 1 && booking.SentOff(Side.Attack) == 0;
+        booking.DismissOpenPlay(Side.Attack);
+        for (int extra = 0; extra < 6; extra++) booking.DismissOpenPlay(Side.Defence);
+        bookOk &= booking.SentOff(Side.Attack) == 1 && booking.SentOff(Side.Defence) == 3;
+        Check(bookOk, "일반 진행의 퇴장 기록");
 
         var kickoff = new float[OpenPlaySim.Count, 2];
         for (int i = 0; i < OpenPlaySim.Count; i++)

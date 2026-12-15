@@ -102,6 +102,11 @@ namespace RefereeGame.Core
             return sentOff;
         }
 
+        readonly int[] openOff = new int[2];
+
+        /// <summary>일반 진행 중 몸싸움에서 카드를 받아 경기에서 빠지는 선수를 센다. 장면 판정의 퇴장과 함께 3명까지 센다.</summary>
+        public void DismissOpenPlay(Side side) { openOff[(int)side]++; }
+
         /// <summary>지금 장면의 선수가 앞서 내가 준 경고 수.</summary>
         public int YellowsNow
         {
@@ -117,8 +122,9 @@ namespace RefereeGame.Core
         // 퇴장 카드를 받거나 경고가 두 번 쌓이면 그 선수는 나가고, 다음 선수의 경고는 0부터 센다.
         void Tally(Side side, out int yellows, out int sentOff)
         {
+            // 일반 진행 중 몸싸움에서 퇴장당한 선수가 먼저 쌓여 있다.
             yellows = 0;
-            sentOff = 0;
+            sentOff = Math.Min(openOff[(int)side], DefenderNumbers.Length - 1);
             foreach (var v in Verdicts)
             {
                 if (v.Card == Card.None || v.Booked != side) continue;

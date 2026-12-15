@@ -140,34 +140,80 @@ namespace RefereeGame.Core
         readonly Random challengeRandom;
         bool challengeUsed;
 
+        /// <summary>파울이면 알맞은 카드. 경고가 이미 있는 선수의 파울은 퇴장이 정답이다(경고 누적).</summary>
+        public Card ChallengeCorrectCard { get; private set; }
+        public bool ChallengeAccumulated { get; private set; }
+        /// <summary>반칙한 선수가 퇴장 카드를 받으면 실제로 경기에서 빠질 수 있는가.</summary>
+        public bool ChallengeCanDismiss { get; private set; }
+        public bool ChallengeCallRight { get; private set; }
+        public bool ChallengeCardRight { get; private set; }
+        /// <summary>직전 판정으로 실제 적용된 카드.</summary>
+        public Card ChallengeApplied { get; private set; }
+        /// <summary>직전 판정으로 경기에서 빠진 선수의 일반 진행 자리. 없으면 -1.</summary>
+        public int ChallengeDismissedSlot { get; private set; }
+        readonly int[] openYellows = new int[OpenPlaySim.Count];
+
         /// <summary>일반 진행 중 몸싸움이 끝났다. 휘슬을 불 상황이면 경기를 멈추고 true. 한 구간에 한 번까지다.</summary>
         public bool OfferChallenge(DuelEvent duel)
         {
             if (Stage != Stage.OpenPlay || challengeUsed || !Challenges) return false;
             if (Elapsed < 3f || Elapsed > BridgeSeconds - 4f) return false;
             // 파울과 정상이 비슷하게 섞이도록 묻는다.
-            if (challengeRandom.Next(100) >= (duel.Foul ? 90 : 90)) return false;
+            if (challengeRandom.Next(100) >= 90) return false;
             challengeUsed = true;
             Challenge = duel;
             ChallengeTeam = duel.Winner < Tactic.Size ? Side.Attack : Side.Defence;
+            ChallengeCanDismiss = OpenPlaySim.CanBeDismissed(duel.Winner);
+            // 빼낼 수 없는 선수는 경고까지만 준다. 이미 경고가 있는 선수의 또 한 번의 경고는 퇴장이다(경고 누적).
+            var card = duel.Foul ? duel.Card : Card.None;
+            if (card == Card.Red && !ChallengeCanDismiss) card = Card.Yellow;
+            ChallengeAccumulated = false;
+            if (card == Card.Yellow && ChallengeCanDismiss && openYellows[duel.Winner] >= 1)
+            {
+                card = Card.Red;
+                ChallengeAccumulated = true;
+            }
+            ChallengeCorrectCard = card;
             Event = (ChallengeTeam == Side.Attack ? "홍룡 FC" : "청해 FC") + " 선수와 상대 선수가 부딪혔습니다.";
             Stage = Stage.Challenge;
             return true;
         }
 
-        /// <summary>몸싸움을 파울로 보는지 정상으로 보는지 정하고 경기를 잇는다.</summary>
-        public void JudgeChallenge(bool foul)
+        /// <summary>몸싸움을 파울(카드 포함)로 보는지 정상으로 보는지 정하고 경기를 잇는다. 카드는 파울일 때만 뜻이 있다.</summary>
+        public void JudgeChallenge(bool foul, Card card = Card.None)
         {
             Require(Stage.Challenge);
+            if (!foul) card = Card.None;
             ChallengeCalls++;
-            ChallengeRight = foul == Challenge.Foul;
+            ChallengeCallRight = foul == Challenge.Foul;
+            ChallengeCardRight = !foul || card == ChallengeCorrectCard;
+            ChallengeRight = ChallengeCallRight && ChallengeCardRight;
             if (ChallengeRight) ChallengeCorrect++;
             string team = ChallengeTeam == Side.Attack ? "홍룡 FC" : "청해 FC";
             string fouled = ChallengeTeam == Side.Attack ? "청해 FC" : "홍룡 FC";
+            ChallengeApplied = Card.None;
+            ChallengeDismissedSlot = -1;
             if (foul)
             {
                 stoppages++;
-                Event = team + " 파울, " + fouled + " 프리킥으로 재개";
+                string how = "";
+                if (card != Card.None)
+                {
+                    stoppages++;
+                    int winner = Challenge.Winner;
+                    // 부른 카드가 경고라도 두 번째 경고면 퇴장이다. 빼낼 수 없는 선수의 퇴장은 경고로 줄어든다.
+                    if (card == Card.Yellow && ++openYellows[winner] >= 2 && ChallengeCanDismiss) card = Card.Red;
+                    if (card == Card.Red && !ChallengeCanDismiss) card = Card.Yellow;
+                    if (card == Card.Red)
+                    {
+                        openYellows[winner] = 0;
+                        Session.DismissOpenPlay(ChallengeTeam);
+                        ChallengeDismissedSlot = winner;
+                    }
+                    ChallengeApplied = card;
+                    how = card == Card.Red ? ", 퇴장" : ", 경고";
+                }
+                Event = team + " 파울" + how + ", " + fouled + " 프리킥으로 재개";
             }
             else Event = "정상적인 몸싸움, 경기 속개";
             Stage = Stage.OpenPlay;

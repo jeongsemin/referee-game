@@ -56,6 +56,28 @@ namespace RefereeGame.Game
             foreach (var renderer in figure.Root.GetComponentsInChildren<Renderer>(true)) renderer.enabled = visible;
         }
 
+        /// <summary>
+        /// 일반 진행 중 퇴장당하는 선수가 실제로 사라지도록 자리를 맞춘다. 퇴장은 카드 대상 역할의 선수가 나가는 방식이므로,
+        /// 반칙한 선수를 그 역할로 돌려 두면 SetSentOff가 그 선수를 내보낸다. SetSentOff보다 먼저 부른다.
+        /// </summary>
+        public void PrepareDismissal(int slot)
+        {
+            if (openPlayers == null) return;
+            bool red = slot < Size;
+            int heroSlot = red ? 8 : Size + 1;
+            if (slot == heroSlot) return;
+            var extras = red ? redExtras : blueExtras;
+            var figure = openPlayers[slot];
+            int k = System.Array.IndexOf(extras, figure);
+            if (k < 0) return;
+            var hero = red ? attacker : defender;
+            extras[k] = hero;
+            if (red) attacker = figure;
+            else defender = figure;
+            openPlayers[slot] = hero;
+            openPlayers[heroSlot] = figure;
+        }
+
         void ApplyAbsences()
         {
             if (openPlay == null) return;

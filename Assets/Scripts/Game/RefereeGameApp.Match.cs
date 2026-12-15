@@ -157,6 +157,8 @@ namespace RefereeGame.Game
             stage.PoseOpenPlay(openTime);
         }
 
+        int challengeCard = -1;   // 파울일 때 고른 카드: -1 아직, 0 없음, 1 경고, 2 퇴장
+
         void DrawChallenge()
         {
             string team = TeamName(flow.ChallengeTeam);
@@ -168,7 +170,7 @@ namespace RefereeGame.Game
                     GUILayout.Label(team + " 선수가 공을 뺏는 과정에서 상대와 부딪혔습니다. 판정은?", label);
                     GUILayout.FlexibleSpace();
                     GUILayout.BeginHorizontal();
-                    if (Button("파울")) { challengeCall = 1; hands.Show(Gesture.PointFoul); }
+                    if (Button("파울")) { challengeCall = 1; challengeCard = -1; hands.Show(Gesture.PointFoul); }
                     if (Button("정상 (경기 속개)")) { challengeCall = 0; hands.Show(Gesture.PlayOn); }
                     // 다시 보기는 스트리머 모드에서만
                     if (match.StreamerMode && Button("다시 보기"))
@@ -180,17 +182,72 @@ namespace RefereeGame.Game
                 });
                 return;
             }
+            if (challengeCall == 1 && challengeCard < 0)
+            {
+                Panel(new Rect(290, 550, 700, 150), () =>
+                {
+                    GUILayout.Label("파울입니다. 카드를 줍니까?", label);
+                    GUILayout.FlexibleSpace();
+                    GUILayout.BeginHorizontal();
+                    if (Button("카드 없음")) challengeCard = 0;
+                    if (Button("경고")) { challengeCard = 1; hands.Show(Gesture.YellowCard); }
+                    if (flow.ChallengeCanDismiss && Button("퇴장")) { challengeCard = 2; hands.Show(Gesture.RedCard); }
+                    GUILayout.EndHorizontal();
+                });
+                return;
+            }
+            FlowPanel(ChallengeFeedback(), "경기 재개 휘슬", ResumeAfterChallenge);
+        }
+
+        // 판정이 맞았는지와 정답을 알려 준다.
+        string ChallengeFeedback()
+        {
             bool foul = flow.Challenge.Foul;
-            string truth = foul ? "상대를 걸어 넘어뜨린 파울이었습니다." : "공을 먼저 건드린 정상적인 몸싸움이었습니다.";
-            FlowPanel(((challengeCall == 1) == foul ? "정확합니다. " : "오심입니다. ") + truth, "경기 재개 휘슬", ResumeAfterChallenge);
+            bool said = challengeCall == 1;
+            if (said != foul)
+                return "오심입니다. " + (foul ? "상대를 걸어 넘어뜨린 파울이었습니다." : "공을 먼저 건드린 정상적인 몸싸움이었습니다.");
+            if (!foul) return "정확합니다. 공을 먼저 건드린 정상적인 몸싸움이었습니다.";
+            var correct = flow.ChallengeCorrectCard;
+            string line = "파울 판정은 맞았습니다. ";
+            if (challengeCard == (int)correct) line += "카드도 정확합니다 (" + CardName(correct) + ").";
+            else line += "카드는 " + CardName(correct) + "가 맞았습니다.";
+            if (flow.ChallengeAccumulated) line += " 이미 경고를 받은 선수라 퇴장입니다.";
+            return line;
         }
 
         void ResumeAfterChallenge()
         {
-            flow.JudgeChallenge(challengeCall == 1);
-            stage.SetDuelZoom(0f, -1, -1);
+            bool foul = challengeCall == 1;
+            var card = foul ? (Card)Mathf.Max(0, challengeCard) : Card.None;
+            var fouled = flow.ChallengeTeam == Side.Attack ? Side.Defence : Side.Attack;
+            int loser = flow.Challenge.Loser;
+            flow.JudgeChallenge(foul, card);
+            int dismissed = flow.ChallengeDismissedSlot;
             challengeCall = -1;
-            // 같은 자리에서 이어서 뛴다. 넘어졌던 선수는 일어난 뒤 뛴다.
+            challengeCard = -1;
+            stage.SetDuelZoom(0f, -1, -1);
+            // 정상이면 같은 자리에서 이어서 뛴다. 넘어졌던 선수는 일어난 뒤 뛴다.
+            if (!foul) return;
+            // 파울이면 화면이 어두운 사이에 프리킥 자리로 옮긴다.
+            holding = true;
+            CutTo(() =>
+            {
+                holding = false;
+                if (dismissed >= 0) stage.PrepareDismissal(dismissed);
+                ShowFreeKick(fouled, loser);
+                hands.Show(Gesture.PointFoul);
+            });
+        }
+
+        void ShowFreeKick(Side team, int loser)
+        {
+            Vary();
+            restarting = true;
+            sceneTime = 0;
+            ApplySendOffs();
+            stage.LoadFreeKick(team, loser, openTime);
+            stage.PoseRestart(0);
+            phase = Phase.Flow;
         }
 
         // ── 부상과 교체 ──

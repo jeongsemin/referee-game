@@ -1,6 +1,6 @@
 namespace RefereeGame.Core
 {
-    public enum Restart { HomeThrow, AwayThrow, Corner, GoalKick }
+    public enum Restart { HomeThrow, AwayThrow, Corner, GoalKick, FreeKick }
 
     /// <summary>
     /// 공이 라인 밖으로 나간 상황. 홈(홍룡)은 Side.Attack이고 +z 골을 공격한다.

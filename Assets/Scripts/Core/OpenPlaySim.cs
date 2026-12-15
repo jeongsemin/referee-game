@@ -22,6 +22,8 @@ namespace RefereeGame.Core
         public DuelKind DuelKind;
         /// <summary>부딪친 상대가 선수의 오른쪽(1)에 있는지 왼쪽(-1)에 있는지.</summary>
         public float DuelSide;
+        /// <summary>쓰러진 정도: 0 가볍게, 1 크게(경고감), 2 일어나지 못함(퇴장감).</summary>
+        public int Severity;
         public float Speed { get { return (float)Math.Sqrt(VelocityX * VelocityX + VelocityZ * VelocityZ); } }
     }
 
@@ -34,6 +36,8 @@ namespace RefereeGame.Core
         public int Winner, Loser;
         /// <summary>진 선수가 쓰러졌으면(공이 아니라 몸을 건드린 것) 파울이다.</summary>
         public bool Foul;
+        /// <summary>파울일 때 알맞은 카드. 쓰러진 정도(Severity)와 같다: 가벼움 None, 크게 Yellow, 일어나지 못함 Red.</summary>
+        public Card Card;
     }
 
     public enum DuelKind { None, Slide, Shoulder, Stumble, Fall }
@@ -64,7 +68,7 @@ namespace RefereeGame.Core
         public const float GoalZ = 31f;
         const float KickLength = 0.5f;
         /// <summary>몸싸움 동작의 길이(초). 슬라이딩은 일어나기까지 포함한다.</summary>
-        public const float SlideLength = 1.8f, ShoulderLength = 0.8f, StumbleLength = 0.9f, FallLength = 2.4f;
+        public const float SlideLength = 1.8f, ShoulderLength = 0.8f, StumbleLength = 0.9f;
         /// <summary>머리로 받는 순간 공의 높이(m).</summary>
         const float HeaderLift = 1.9f;
         /// <summary>수비수가 이 거리 안에 들어오면 공을 뺏으러 부딪친다(m).</summary>
@@ -86,6 +90,8 @@ namespace RefereeGame.Core
         bool header, closeDefender;
         int duels, attacks;
         bool duelFoul;
+        int duelSeverity;
+        float fallLength = 1.8f;
         /// <summary>같은 대형에서 시작해도 몸싸움의 종류와 파울 여부가 구간마다 달라지게 하는 수.</summary>
         public int Variation;
         readonly System.Collections.Generic.List<DuelEvent> duelLog = new System.Collections.Generic.List<DuelEvent>();   // 지금까지 공을 뺏긴 횟수. 공격 지역에서 슛과 몸싸움을 섞는 데 쓴다.
@@ -99,6 +105,15 @@ namespace RefereeGame.Core
 
         static Side TeamOf(int player) { return player < Tactic.Size ? Side.Attack : Side.Defence; }
         static Role RoleOf(int player) { return Tactic.Of(TeamOf(player)).Roles[player % Tactic.Size]; }
+
+        /// <summary>파울로 쓰러진 선수가 누워 있다 일어나기까지 걸리는 시간(초). 심한 반칙일수록 오래 누워 있다.</summary>
+        public static float FallSeconds(int severity) { return severity >= 2 ? 4f : severity == 1 ? 2.6f : 1.8f; }
+
+        /// <summary>카드를 받으면 실제로 경기에서 빠질 수 있는 자리: 홍룡은 0~5번과 공격수(8번), 청해는 11·13·14·16~19번 자리다.</summary>
+        public static bool CanBeDismissed(int slot)
+        {
+            return slot <= 5 || slot == 8 || slot == 11 || slot == 13 || slot == 14 || (slot >= 16 && slot <= 19);
+        }
 
         public static float MaxSpeed(int player)
         {
@@ -250,16 +265,23 @@ namespace RefereeGame.Core
                     arc = passPower > 0.3f ? 0.4f + 2.6f * passPower : 0f;
                     header = false;
                     duelKind = DuelKind.None;
-                    if (turnover && closeDefender && !shooting && distance < ChallengeRange + 0.4f && (runSpeed >= 3.5f || distance < 2.6f))
+                    if (turnover && closeDefender && !shooting && distance < ChallengeRange + 0.4f && (runSpeed >= 3.5f || distance < 2.6f)
+                        && (!duelFoul || sinceDuel >= 0.15f + fallLength))   // 쓰러진 선수가 일어난 뒤에야 다음 몸싸움이 난다
                     {
                         // 가까운 수비수가 달려들어 공을 빼앗는다: 빠르면 슬라이딩, 가까우면 어깨로 민다.
                         duelKind = runSpeed >= 3.5f && distance >= 2f && (duels + Variation) % 3 != 1 ? DuelKind.Slide : DuelKind.Shoulder;   // 세 번에 한 번은 어깨로 민다.
                         duelFoul = (duels * 7 + Variation * 3 + 3) % 5 < (duelKind == DuelKind.Slide ? 3 : 2);
+                        // 심한 정도: 절반은 가볍게, 3분의 1은 경고감, 나머지는 퇴장감. 어깨로 민 것은 경고까지만이다.
+                        int rough = (duels * 5 + Variation * 2 + 1) % 6;
+                        // 퇴장감은 카드를 받으면 실제로 경기에서 뺄 수 있는 선수가 반칙했을 때만 나온다.
+                        bool hero = CanBeDismissed(receiver);
+                        duelSeverity = !duelFoul ? 0 : rough < 3 ? 0 : hero && rough == 5 && duelKind == DuelKind.Slide ? 2 : 1;
+                        fallLength = FallSeconds(duelSeverity);
                         duelLog.Add(new DuelEvent
                         {
                             Start = frames.Count * Step,
-                            Trigger = frames.Count * Step + (duelFoul ? 0.15f + 0.8f : duelLength * 0.6f + 0.3f),
-                            Kind = duelKind, Winner = receiver, Loser = now.Holder, Foul = duelFoul,
+                            Trigger = frames.Count * Step + (duelFoul ? 0.15f + 1.1f : duelLength * 0.6f + 0.3f),
+                            Kind = duelKind, Winner = receiver, Loser = now.Holder, Foul = duelFoul, Card = (Card)duelSeverity,
                         });
                         duels++;
                         duelLength = duelKind == DuelKind.Slide ? SlideLength : ShoulderLength;
@@ -433,7 +455,7 @@ namespace RefereeGame.Core
             }
 
             // 파울로 쓰러진 선수는 그 자리에서 넘어진다.
-            bool fallen = i == duelLoser && duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + FallLength;
+            bool fallen = i == duelLoser && duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + fallLength;
             if (fallen)
             {
                 x = p.X;
@@ -513,10 +535,11 @@ namespace RefereeGame.Core
                 q.DuelSide = winnerSide;
                 q.Receive = 0;
             }
-            else if (i == duelLoser && duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + FallLength)
+            else if (i == duelLoser && duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + fallLength)
             {
-                q.Duel = (sinceDuel - 0.15f) / FallLength;
+                q.Duel = (sinceDuel - 0.15f) / fallLength;
                 q.DuelKind = DuelKind.Fall;
+                q.Severity = duelSeverity;
                 q.DuelSide = loserSide;
             }
             else if (i == duelLoser && !duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + StumbleLength)

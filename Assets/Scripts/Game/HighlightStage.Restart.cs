@@ -21,7 +21,24 @@ namespace RefereeGame.Game
         float restartEnd, restartSide, restartAlong;   // 골라인 방향(±1), 왼·오른쪽(±1), 스로인 위치(z)
         float restartFrom;                              // 일반 진행의 시각
 
+        Vector3 freeKickSpot;
         public float RestartSeconds { get; private set; }
+
+        /// <summary>
+        /// 파울 뒤 프리킥. 쓰러진 선수가 있던 자리에서 상대 팀이 9.15m 이상 물러나 벽을 세우고, 파울을 당한 팀이 앞으로 찬다.
+        /// </summary>
+        public void LoadFreeKick(Side fouled, int loser, float openTime)
+        {
+            LoadOpenPlay();
+            ShowCentreMarks();
+            if (openPlay == null) StartOpenPlay();
+            restartCall = Restart.FreeKick;
+            restartTeam = fouled;
+            restartFrom = openTime;
+            var at = openPlay.At(openTime).Players[loser];
+            freeKickSpot = new Vector3(Mathf.Clamp(at.X, OpenPlaySim.MinX + 2f, OpenPlaySim.MaxX - 2f), 0, Mathf.Clamp(at.Z, -OpenPlaySim.MaxZ + 2f, OpenPlaySim.MaxZ - 2f));
+            RestartSeconds = RestartAct + Flight + 1.5f;
+        }
 
         public void LoadRestart(Restart call, OutOfPlay situation, float openTime)
         {
@@ -73,13 +90,14 @@ namespace RefereeGame.Game
         }
 
         // 던지거나 찬 공이 날아가는 시간
-        float Flight { get { return restartCall == Restart.Corner ? 1.4f : restartCall == Restart.GoalKick ? 1.8f : 0.8f; } }
+        float Flight { get { return restartCall == Restart.FreeKick ? 1.2f : restartCall == Restart.Corner ? 1.4f : restartCall == Restart.GoalKick ? 1.8f : 0.8f; } }
 
         public void PoseRestart(float t)
         {
             var frame = openPlay.At(restartFrom);
             bool goalKick = restartCall == Restart.GoalKick;
             bool corner = restartCall == Restart.Corner;
+            bool freeKick = restartCall == Restart.FreeKick;
             float dir = restartTeam == Side.Attack ? 1f : -1f;   // 공을 가진 팀의 공격 방향
             var inward = new Vector3(-restartSide, 0, 0);
 
@@ -89,6 +107,12 @@ namespace RefereeGame.Game
             {
                 from = new Vector3(restartSide * (TouchX - 0.3f), 0.12f, restartEnd * (OpenPlaySim.GoalZ - 0.3f));
                 to = new Vector3(restartSide * 2.6f, 2.45f, restartEnd * 22.7f);   // 뛰어오른 선수의 머리 위
+            }
+            else if (freeKick)
+            {
+                from = new Vector3(freeKickSpot.x, 0.12f, freeKickSpot.z);
+                // 앞으로 14m, 가운데 쪽으로 띄워 동료에게 보낸다.
+                to = new Vector3(Mathf.Lerp(freeKickSpot.x, 0f, 0.5f), 0.12f, Mathf.Clamp(freeKickSpot.z + dir * 14f, -27f, 27f));
             }
             else if (goalKick)
             {
@@ -117,6 +141,13 @@ namespace RefereeGame.Game
                 bool opponent = (i < Size ? Side.Attack : Side.Defence) != restartTeam;
                 float edge = OpenPlaySim.GoalZ - BoxDepth - 0.5f;
                 if (goalKick && opponent && at.z * restartEnd > edge) at.z = restartEnd * edge;
+                // 프리킥 때 상대는 공에서 9.15m 이상 떨어진다.
+                if (freeKick && opponent)
+                {
+                    var off = at - new Vector3(from.x, 0, from.z);
+                    off.y = 0;
+                    if (off.magnitude < 9.6f) at = new Vector3(from.x, 0, from.z) + (off.magnitude > 0.1f ? off.normalized : Vector3.forward * -dir) * 9.6f;
+                }
 
                 int key = System.Array.IndexOf(i < Size ? HomeKeys : AwayKeys, i % Size);
                 Vector3 spot;
@@ -159,6 +190,7 @@ namespace RefereeGame.Game
             var ballAt = Vector3.Lerp(from, to, fly);
             if (corner) ballAt.y += 4f * 4f * fly * (1f - fly) * 0.5f;
             else if (goalKick) ballAt.y += 7f * 4f * fly * (1f - fly) * 0.5f;
+            else if (freeKick) ballAt.y += 5f * 4f * fly * (1f - fly) * 0.5f;
             else
             {
                 // 던진 공은 머리 위에서 받는 선수의 발 앞으로 떨어진다.
@@ -172,7 +204,7 @@ namespace RefereeGame.Game
                 ballAt = Vector3.Lerp(to, new Vector3(restartSide * 1f, 0.12f, restartEnd * 15f), clear);
                 ballAt.y += 6f * clear * (1f - clear);
             }
-            if (t >= RestartAct || goalKick || corner) ball.localPosition = t < RestartAct ? from : ballAt;
+            if (t >= RestartAct || goalKick || corner || freeKick) ball.localPosition = t < RestartAct ? from : ballAt;
 
             // 심판의 자리
             Vector3 eye, focus;
@@ -191,18 +223,47 @@ namespace RefereeGame.Game
                 eye = new Vector3(-restartSide * 12f, 1.9f, restartEnd * 12f);
                 focus = Vector3.Lerp(from, to, Mathf.SmoothStep(0, 1, fly));
             }
+            else if (freeKick)
+            {
+                // 공 뒤쪽 옆에서 공과 벽이 함께 보이게 서고, 공이 날아가면 따라간다.
+                eye = new Vector3(from.x + (from.x > 0f ? -6f : 6f), 1.9f, from.z - dir * 8f);
+                focus = Vector3.Lerp(new Vector3(from.x, 0.6f, from.z + dir * 5f), to, Mathf.SmoothStep(0, 1, fly));
+                view = 46f;
+            }
             else
             {
                 eye = new Vector3(restartSide * (TouchX - 9f), 1.9f, restartAlong - dir * 7f);
                 focus = new Vector3(restartSide * (TouchX - 2.5f), 0, restartAlong + dir * 0.5f);
             }
-            Head(eye, focus, corner || goalKick ? 4f : 8f, 0, 0, view);
+            Head(eye, focus, corner || goalKick || freeKick ? 4f : 8f, 0, 0, view);
         }
 
         // 관여하는 선수의 자리. key 0은 던지거나 차는 선수라 따로 다룬다.
         bool KeySpot(int key, bool opponent, Vector3 from, Vector3 to, Vector3 inward, float dir, out Vector3 spot)
         {
             spot = Vector3.zero;
+            if (restartCall == Restart.FreeKick)
+            {
+                var ball2 = new Vector3(from.x, 0, from.z);
+                if (!opponent)
+                {
+                    if (key == 0 || key > 2) return false;
+                    // 받는 선수 둘이 떨어지는 곳 가까이에 선다.
+                    spot = new Vector3(to.x + (key == 1 ? 0f : 4f), 0, to.z + (key == 1 ? 0f : -dir * 3f));
+                    return true;
+                }
+                // 상대: 처음 셋은 골 쪽으로 9.4m에 벽을 세우고, 나머지는 받는 선수를 막는다.
+                if (key <= 2)
+                {
+                    var toGoal = new Vector3(-from.x, 0, dir * OpenPlaySim.GoalZ - from.z);
+                    toGoal.y = 0;
+                    var along = toGoal.sqrMagnitude > 0.01f ? toGoal.normalized : Vector3.forward * dir;
+                    var side = Vector3.Cross(Vector3.up, along);
+                    spot = ball2 + along * 9.6f + side * (key - 1) * 0.9f;
+                }
+                else spot = new Vector3(to.x + (key == 3 ? 1.2f : 5f), 0, to.z + (key == 3 ? dir * 1.2f : -dir * 2f));
+                return true;
+            }
             if (restartCall == Restart.Corner)
             {
                 if (key == 0 && !opponent) return false;
@@ -239,7 +300,8 @@ namespace RefereeGame.Game
         void PoseTaker(float t, Vector3 from, Vector3 to, Vector3 heading, bool corner, bool goalKick)
         {
             var ground = new Vector3(from.x, 0, from.z);
-            bool thrown = !corner && !goalKick;
+            bool freeKick = restartCall == Restart.FreeKick;
+            bool thrown = !corner && !goalKick && !freeKick;
             PlayerFigure taker;
             if (goalKick)
             {
