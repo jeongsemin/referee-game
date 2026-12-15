@@ -98,7 +98,9 @@ namespace RefereeGame.Game
                 if (taker)
                 {
                     var strikeFrom = new Vector3(spot.x, 0, spot.z) - aim * 0.55f - Vector3.Cross(Vector3.up, aim) * 0.12f;
-                    var back = strikeFrom - aim * 3.2f;
+                    // 도움닫기의 길이는 키커마다, 또 차는 때마다 조금 다르다.
+                    float runLength = figure.PenaltyRun * (0.85f + 0.3f * Mathf.Repeat(shotWide * 7.3f, 1f));
+                    var back = strikeFrom - aim * runLength;
                     if (kick < 0)
                     {
                         figure.Place(back, aim);
@@ -108,11 +110,24 @@ namespace RefereeGame.Game
                     if (after < 0 || !scored)
                     {
                         float run = Mathf.Clamp01((kick - 0.2f) / (PenaltyStrike - 0.2f));
-                        figure.Place(Vector3.Lerp(back, strikeFrom, run), aim);
-                        if (run > 0 && run < 1) figure.Run(3.2f * run, 3.5f);
+                        // 멈칫하는 키커는 달리다가 잠깐 서서 골키퍼를 살핀 뒤 마저 달린다.
+                        float v = run, rate = 1f;
+                        if (figure.Stutters)
+                        {
+                            if (run < 0.5f) { v = 1.2f * run; rate = 1.2f; }
+                            else if (run < 0.65f) { v = 0.6f; rate = 0f; }
+                            else { v = 0.6f + 0.4f * (run - 0.65f) / 0.35f; rate = 0.4f / 0.35f; }
+                        }
+                        figure.Place(Vector3.Lerp(back, strikeFrom, v), aim);
+                        float speed = runLength * rate / (PenaltyStrike - 0.2f);
+                        if (run > 0 && run < 1)
+                        {
+                            if (speed > 1.2f) figure.Run(runLength * v, speed);
+                            else figure.Idle(t, Stance.Relaxed, 0f);
+                        }
                         figure.Kick((kick - (PenaltyStrike - 0.36f)) / 0.8f);
-                        // 막히면 머리를 감싸 쥐는 대신 허리에 손을 얹는다.
-                        if (!scored && after > 0.6f) figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((after - 0.6f) / 0.5f));
+                        // 막히거나 빗나가면 낙담한다.
+                        if (!scored && after > 0.6f) figure.Dejected(t, Mathf.Clamp01((after - 0.6f) / 0.5f));
                         continue;
                     }
                     set = strikeFrom;
@@ -174,16 +189,26 @@ namespace RefereeGame.Game
             float drop = Mathf.SmoothStep(0, 1, (kick - PenaltyResolveTime - 0.1f) / 0.4f);
             if (dive <= 0)
             {
-                figure.Place(at, back);
+                // 차기 전에는 골라인에서 좌우로 조금씩 움직이며 키커를 흔든다.
+                float shuffle = Mathf.Sin(t * 1.7f) * (0.15f + 0.5f * figure.Nerve);
+                figure.Place(at + new Vector3(shuffle, 0, 0), back);
                 figure.Set(t);
             }
             else
             {
-                // 막은 뒤에는 한쪽 무릎을 짚고 일어난다.
-                float up = scored ? 0f : Mathf.Clamp01((kick - PenaltySavedTime + 1.1f) / 1.1f);
-                figure.Place(at + move * dive + Vector3.down * (0.4f * drop * (1f - Mathf.Clamp01(up * 2f))), back);
+                // 막은 뒤에는 한쪽 무릎을 짚고 일어나 기뻐한다. 먹힌 뒤에는 한동안 누워 땅을 치다가 일어나 낙담한다.
+                float lying = kick - PenaltyResolveTime - 0.5f;
+                float up = scored ? Mathf.Clamp01((lying - 1.4f) / 1.5f) : Mathf.Clamp01((kick - PenaltySavedTime + 1.1f) / 1.1f);
+                var shuffled = at + new Vector3(Mathf.Sin(t * 1.7f) * (0.15f + 0.5f * figure.Nerve) * (1f - Mathf.Clamp01(dive * 8f)), 0, 0);
+                figure.Place(shuffled + move * dive + Vector3.down * (0.4f * drop * (1f - Mathf.Clamp01(up * 2f))), back);
                 figure.Dive(dive, side);
+                if (scored && lying > 0) figure.Pound(lying, side, Mathf.Clamp01(lying / 0.3f) * (1f - Mathf.Clamp01((lying - 1.1f) / 0.3f)));
                 if (up > 0) figure.KneelUp(up);
+                if (up >= 1f)
+                {
+                    if (scored) figure.Dejected(t, Mathf.Clamp01((lying - 2.9f) / 0.6f));
+                    else figure.Celebrate(t, Mathf.Clamp01((kick - PenaltySavedTime) / 0.5f));
+                }
             }
 
             float flight = Mathf.Clamp01((kick - PenaltyStrike) / (PenaltyResolveTime - PenaltyStrike));

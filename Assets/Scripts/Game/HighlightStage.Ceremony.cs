@@ -163,6 +163,7 @@ namespace RefereeGame.Game
             aim.Normalize();
             var meet = new Vector3(1f * mirror, 0, end * 21f);
             float after = t - GoalShotTime;
+            kickingSide = scorer == Side.Attack ? Side.Defence : Side.Attack;   // 돌아갈 킥오프 대형
 
             for (int i = 0; i < openPlayers.Length; i++)
             {
@@ -210,9 +211,33 @@ namespace RefereeGame.Game
                 }
                 else
                 {
-                    figure.Place(at, star ? Eye(end) - at : scored ? meet - at : -at);
-                    if (scored) figure.Celebrate(t + i * 0.2f);
-                    else figure.Dejected(t, Mathf.Clamp01((after - seconds) / 0.6f));
+                    // 한동안 기뻐하고 낙담한 뒤에는 킥오프 자리로 돌아간다. 환호한 쪽은 뛰고 실점한 쪽은 걷는다.
+                    float back = after - seconds - (scored ? 3.2f : 1.4f);
+                    var home = KickoffSpot(i);
+                    float way = Flat(to, home);
+                    float trip = Mathf.Max(0.8f, way / (scored ? 4.2f : 2.4f));
+                    float k = Mathf.Clamp01(back / trip);
+                    if (back <= 0f)
+                    {
+                        figure.Place(at, star ? Eye(end) - at : scored ? meet - at : -at);
+                        if (scored) figure.Celebrate(t + i * 0.2f);
+                        else figure.Dejected(t, Mathf.Clamp01((after - seconds) / 0.6f));
+                    }
+                    else if (k < 1f)
+                    {
+                        float moved = Mathf.SmoothStep(0, 1, k);
+                        float speed = way * 6f * k * (1f - k) / trip;
+                        var here = Vector3.Lerp(to, home, moved);
+                        figure.Place(here, home - to);
+                        if (speed > 0.6f) figure.Run(way * moved * OpenPlaySim.Effort(speed), speed);
+                        else if (scored) figure.Celebrate(t + i * 0.2f, 1f - k);
+                        else figure.Dejected(t, 1f - k);
+                    }
+                    else
+                    {
+                        figure.Place(home, -home);
+                        figure.Idle(t, figure.RestStance, 1f);
+                    }
                 }
             }
 
@@ -254,15 +279,27 @@ namespace RefereeGame.Game
             float riseAt = 1.6f, riseFor = 1.5f;
             float rise = Mathf.Clamp01((lying - riseAt) / riseFor);
             float side = -end * mirror;
+            // 다 일어서서 낙담하다가 골문 한가운데로 걸어 돌아간다.
+            float since = lying - riseAt - riseFor;
+            float walk = Mathf.Clamp01((since - 1.6f) / 1.4f);
             figure.Reset();
-            figure.Place(at + new Vector3(1.1f * mirror * dive, -0.4f * drop * (1f - Mathf.Clamp01(rise / 0.3f)), 0), facing);
+            figure.Place(at + new Vector3(1.1f * mirror * dive * (1f - Mathf.SmoothStep(0, 1, walk)), -0.4f * drop * (1f - Mathf.Clamp01(rise / 0.3f)), 0), facing);
             if (dive <= 0) { figure.Set(t); return; }
             figure.Dive(dive, side);
             if (lying > 0) figure.Pound(lying, side, Mathf.Clamp01(lying / 0.3f) * (1f - Mathf.Clamp01((lying - riseAt + 0.3f) / 0.3f)));
             if (rise > 0)
             {
                 figure.KneelUp(rise);
-                if (rise >= 1f) figure.Dejected(t, Mathf.Clamp01((lying - riseAt - riseFor) / 0.6f));
+                if (rise >= 1f)
+                {
+                    if (walk > 0f && walk < 1f)
+                    {
+                        figure.Reset();
+                        figure.Place(figure.Root.localPosition, new Vector3(-mirror, 0, 0));
+                        figure.Run(1.1f * 1.4f * walk * 1.4f, 1.2f);
+                    }
+                    else figure.Dejected(t, Mathf.Clamp01(since / 0.6f));
+                }
             }
         }
 

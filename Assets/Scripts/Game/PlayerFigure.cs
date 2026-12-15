@@ -28,6 +28,9 @@ namespace RefereeGame.Game
         // 득점을 기뻐하는 법과 실점에 낙담하는 법, 골키퍼의 서는 폭·무릎·팔과 몸을 날리는 버릇. 번호와 팀으로 정해진다.
         readonly int celebration, dejection;
         readonly float keepSpread, keepBend, keepArms, diveLean, diveHeight, diveTrail;
+        /// <summary>페널티를 찰 때 도움닫기 길이(m)와 멈칫하는 버릇, 골키퍼가 골라인에서 움직이는 폭(0~1).</summary>
+        public readonly float PenaltyRun, Nerve;
+        public readonly bool Stutters;
 
         public PlayerFigure(Transform parent, Color shirt, Color shorts, int number)
         {
@@ -52,6 +55,9 @@ namespace RefereeGame.Game
             diveLean = 78f + 10f * Trait(seed, 16);
             diveHeight = 0.8f + 0.3f * Trait(seed, 17);
             diveTrail = 125f + 47f * Trait(seed, 18);
+            PenaltyRun = 2.6f + 1.6f * Trait(seed, 19);
+            Stutters = Trait(seed, 20) > 0.55f;
+            Nerve = Trait(seed, 21);
             RestStance = rest < 0.4f ? Stance.Relaxed : rest < 0.7f ? Stance.HandsOnHips : Stance.HandsBack;
             Root = new GameObject("Player " + number).transform;
             Root.SetParent(parent, false);
