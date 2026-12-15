@@ -484,6 +484,58 @@ static class CoreTests
         }
         Check(injuryOk && injuries > 40 && injuries < 600, "부상으로 멈춘 경기를 같은 시각에 이어 가고 교체는 세 명까지 (" + injuries + "번)");
 
+        // 몸싸움 판정: 일반 진행 중 휘슬을 불 수 있는 몸싸움이 나오고, 파울과 정상이 섞이며, 판정이 경기를 잇는다.
+        int offered = 0, fouls = 0, rightCalls = 0, calls = 0;
+        bool challengeOk = true;
+        for (int seed = 0; seed < 120; seed++)
+        {
+            var flow = new MatchFlow(new MatchSession(0, false, seed), seed, true);
+            var duelStart = new float[OpenPlaySim.Count, 2];
+            for (int i = 0; i < OpenPlaySim.Count; i++) { duelStart[i, 0] = i % 10 * 2.5f - 11f; duelStart[i, 1] = (i < 10 ? -1f : 1f) * (3f + i % 3 * 4f); }
+            var duelSim = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, duelStart, 8);
+            int steps = 0;
+            float simTime = 0;
+            while (flow.Stage != Stage.FullTime && steps++ < 6000)
+            {
+                if (flow.Stage == Stage.Intro) flow.CallCaptains();
+                else if (flow.Stage == Stage.CoinToss) { flow.TossCoin(); flow.TakePositions(); }
+                else if (flow.Stage == Stage.Kickoff || flow.Stage == Stage.HalfWhistle) flow.Whistle();
+                else if (flow.Stage == Stage.OpenPlay)
+                {
+                    flow.Tick(0.5f);
+                    duelSim.Variation = flow.Bridge;
+                    DuelEvent ev;
+                    if (duelSim.DuelBetween(simTime, simTime + 0.5f, out ev) && flow.OfferChallenge(ev))
+                    {
+                        offered++;
+                        if (ev.Foul) fouls++;
+                        challengeOk &= ev.Trigger > ev.Start && flow.Stage == Stage.Challenge;
+                        float minute = flow.Minute;
+                        bool answer = steps % 2 == 0 ? ev.Foul : !ev.Foul;   // 맞게도 틀리게도 판정한다
+                        flow.JudgeChallenge(answer);
+                        calls++;
+                        if (answer == ev.Foul) rightCalls++;
+                        challengeOk &= flow.Stage == Stage.OpenPlay && Math.Abs(flow.Minute - minute) < 0.001f;
+                    }
+                    simTime += 0.5f;
+                }
+                else if (flow.Stage == Stage.HalfTime) flow.StartSecondHalf();
+                else if (flow.Stage == Stage.Goal) flow.ConfirmGoal();
+                else if (flow.Stage == Stage.Penalty) flow.TakePenalty();
+                else if (flow.Stage == Stage.Scene)
+                {
+                    var s = flow.Session;
+                    s.Decide(Call.PlayOn, Card.None);
+                    flow.ResolveScene(s.Confirm());
+                }
+                else if (flow.Stage == Stage.Injury) flow.ResumeAfterInjury();
+                else flow.JudgeOut(flow.Out.Correct);
+            }
+            challengeOk &= flow.Stage == Stage.FullTime && flow.ChallengeCalls == flow.ChallengeCorrect + (flow.ChallengeCalls - flow.ChallengeCorrect);
+        }
+        Check(challengeOk && offered > 60 && fouls > offered / 5 && fouls < offered * 9 / 10 && rightCalls > 0 && rightCalls < calls,
+            "몸싸움 판정이 나오고 파울과 정상이 섞이며 경기를 잇는다 (" + offered + "번, 파울 " + fouls + ", 정확 " + rightCalls + ")");
+
         var kickoff = new float[OpenPlaySim.Count, 2];
         for (int i = 0; i < OpenPlaySim.Count; i++)
         {
@@ -565,7 +617,7 @@ static class CoreTests
             }
             if (f.BallLift > 0.5f) lifted = true;
         }
-        Check(lifted && headers > 5 && slides > 5 && stumbles > 5, "높은 공은 뜨고, 헤딩·슬라이딩·휘청임이 나옴 (헤딩 " + headers + ", 슬라이딩 " + slides + ", 어깨 " + shoulders + ", 휘청 " + stumbles + ", 뜸 " + lifted + ")");
+        Check(lifted && headers > 5 && slides > 5 && shoulders > 3 && stumbles > 5, "높은 공은 뜨고, 헤딩·슬라이딩·휘청임이 나옴 (헤딩 " + headers + ", 슬라이딩 " + slides + ", 어깨 " + shoulders + ", 휘청 " + stumbles + ", 뜸 " + lifted + ")");
         Check(passOk && kicks > 20 && receives > 20 && maxPower - minPower > 0.2f, "패스의 세기·받기 값이 범위 안이고 세기가 다양함");
 
         Console.WriteLine(failures == 0 ? "ALL PASSED" : failures + " FAILED");

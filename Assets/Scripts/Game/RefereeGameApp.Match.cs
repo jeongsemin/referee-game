@@ -78,6 +78,7 @@ namespace RefereeGame.Game
             else if (flow.Stage == Stage.Goal) stage.PoseGoal(sceneTime, flow.Scorer);
             else if (flow.Stage == Stage.Out && shownOut == flow.Out) stage.PoseOut(sceneTime, flow.Out);
             else if (flow.Stage == Stage.Injury) PoseInjuryNow();
+            else if (flow.Stage == Stage.Challenge) PoseChallengeNow();
             else if (flow.Stage == Stage.HalfWhistle || flow.Stage == Stage.HalfTime || flow.Stage == Stage.FullTime) PoseBreakNow();
             // 들어가는 페널티킥은 공이 골망에 닿는 순간 점수에 넣는다.
             if (flow.Stage == Stage.Penalty && flow.PenaltyScored && SinceKick >= HighlightStage.PenaltyResolveTime)
@@ -101,8 +102,20 @@ namespace RefereeGame.Game
             }
             else if (flow.Stage == Stage.OpenPlay)
             {
+                stage.SetDuelVariation(flow.Bridge);
+                float before = openTime;
                 openTime += Time.deltaTime;
                 flow.Tick(Time.deltaTime);
+                // 몸싸움이 끝나는 순간 심판이 휘슬을 불 수 있다.
+                DuelEvent duel;
+                if (flow.Stage == Stage.OpenPlay && stage.DuelBetween(before, openTime, out duel) && flow.OfferChallenge(duel))
+                {
+                    openTime = duel.Trigger;
+                    challengeTime = 0f;
+                    challengeCall = -1;
+                    challengeReplay = false;
+                    hands.Show(Gesture.ArmUp);
+                }
                 stage.PoseOpenPlay(openTime);
             }
             // 건너뛰기 버튼으로 바뀐 경우도 화면이 아직 아웃 장면이 아니므로 여기서 잡는다.
@@ -120,6 +133,64 @@ namespace RefereeGame.Game
             if (flow.Home != home) Cheer(Side.Attack);
             if (flow.Stage == Stage.Scene) NextHighlight();
             else if (flow.Stage == Stage.Goal && home + away != flow.Home + flow.Away) ShowGoal();
+        }
+
+        // ── 몸싸움 판정 ──
+        float challengeTime;
+        int challengeCall = -1;   // -1 아직, 0 정상, 1 파울
+        bool challengeReplay;
+
+        // 몸싸움 직후의 모습에서 경기를 멈춘다. 다시 보기는 몸싸움 직전부터 같은 순간까지 돌린다.
+        void PoseChallengeNow()
+        {
+            challengeTime += Time.deltaTime;
+            if (challengeReplay)
+            {
+                openTime += Time.deltaTime;
+                if (openTime >= flow.Challenge.Trigger)
+                {
+                    openTime = flow.Challenge.Trigger;
+                    challengeReplay = false;
+                }
+            }
+            stage.SetDuelZoom(Mathf.SmoothStep(0f, 1f, challengeTime / 0.8f), flow.Challenge.Winner, flow.Challenge.Loser);
+            stage.PoseOpenPlay(openTime);
+        }
+
+        void DrawChallenge()
+        {
+            string team = TeamName(flow.ChallengeTeam);
+            if (challengeCall < 0)
+            {
+                if (challengeTime < 0.8f || challengeReplay) return;   // 멈춘 장면을 잠깐 보여 준 뒤에 묻는다.
+                Panel(new Rect(290, 550, 700, 150), () =>
+                {
+                    GUILayout.Label(team + " 선수가 공을 뺏는 과정에서 상대와 부딪혔습니다. 판정은?", label);
+                    GUILayout.FlexibleSpace();
+                    GUILayout.BeginHorizontal();
+                    if (Button("파울")) { challengeCall = 1; hands.Show(Gesture.PointFoul); }
+                    if (Button("정상 (경기 속개)")) { challengeCall = 0; hands.Show(Gesture.PlayOn); }
+                    // 다시 보기는 스트리머 모드에서만
+                    if (match.StreamerMode && Button("다시 보기"))
+                    {
+                        openTime = Mathf.Max(0f, flow.Challenge.Start - 1f);
+                        challengeReplay = true;
+                    }
+                    GUILayout.EndHorizontal();
+                });
+                return;
+            }
+            bool foul = flow.Challenge.Foul;
+            string truth = foul ? "상대를 걸어 넘어뜨린 파울이었습니다." : "공을 먼저 건드린 정상적인 몸싸움이었습니다.";
+            FlowPanel(((challengeCall == 1) == foul ? "정확합니다. " : "오심입니다. ") + truth, "경기 재개 휘슬", ResumeAfterChallenge);
+        }
+
+        void ResumeAfterChallenge()
+        {
+            flow.JudgeChallenge(challengeCall == 1);
+            stage.SetDuelZoom(0f, -1, -1);
+            challengeCall = -1;
+            // 같은 자리에서 이어서 뛴다. 넘어졌던 선수는 일어난 뒤 뛴다.
         }
 
         // ── 부상과 교체 ──
@@ -520,6 +591,7 @@ namespace RefereeGame.Game
                 case Stage.Kickoff: DrawKickoff(); break;
                 case Stage.Out: DrawOut(); break;
                 case Stage.Injury: DrawInjury(); break;
+                case Stage.Challenge: DrawChallenge(); break;
                 case Stage.Penalty: DrawPenalty(); break;
 
                 case Stage.Goal:

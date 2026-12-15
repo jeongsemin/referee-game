@@ -26,7 +26,17 @@ namespace RefereeGame.Core
     }
 
     /// <summary>공을 빼앗는 몸싸움. 이긴 선수는 슬라이딩하거나 어깨로 밀고, 진 선수는 휘청인다.</summary>
-    public enum DuelKind { None, Slide, Shoulder, Stumble }
+    /// <summary>공을 뺏는 몸싸움 한 번. Trigger는 심판이 휘슬을 불 수 있는 순간(경기 시각, 초)이다.</summary>
+    public struct DuelEvent
+    {
+        public float Start, Trigger;
+        public DuelKind Kind;
+        public int Winner, Loser;
+        /// <summary>진 선수가 쓰러졌으면(공이 아니라 몸을 건드린 것) 파울이다.</summary>
+        public bool Foul;
+    }
+
+    public enum DuelKind { None, Slide, Shoulder, Stumble, Fall }
 
     public sealed class PlayFrame
     {
@@ -54,7 +64,7 @@ namespace RefereeGame.Core
         public const float GoalZ = 31f;
         const float KickLength = 0.5f;
         /// <summary>몸싸움 동작의 길이(초). 슬라이딩은 일어나기까지 포함한다.</summary>
-        public const float SlideLength = 1.8f, ShoulderLength = 0.8f, StumbleLength = 0.9f;
+        public const float SlideLength = 1.8f, ShoulderLength = 0.8f, StumbleLength = 0.9f, FallLength = 2.4f;
         /// <summary>머리로 받는 순간 공의 높이(m).</summary>
         const float HeaderLift = 1.9f;
         /// <summary>수비수가 이 거리 안에 들어오면 공을 뺏으러 부딪친다(m).</summary>
@@ -74,7 +84,11 @@ namespace RefereeGame.Core
         // 이번 패스의 모양: 공이 가장 높이 뜨는 높이, 머리로 받는지, 몸싸움으로 빼앗는지
         float arc, sinceDuel = 100f, duelLength;
         bool header, closeDefender;
-        int attacks;   // 지금까지 공을 뺏긴 횟수. 공격 지역에서 슛과 몸싸움을 섞는 데 쓴다.
+        int duels, attacks;
+        bool duelFoul;
+        /// <summary>같은 대형에서 시작해도 몸싸움의 종류와 파울 여부가 구간마다 달라지게 하는 수.</summary>
+        public int Variation;
+        readonly System.Collections.Generic.List<DuelEvent> duelLog = new System.Collections.Generic.List<DuelEvent>();   // 지금까지 공을 뺏긴 횟수. 공격 지역에서 슛과 몸싸움을 섞는 데 쓴다.
         int duelWinner = -1, duelLoser = -1;
         DuelKind duelKind;
         float winnerSide, loserSide;
@@ -134,6 +148,20 @@ namespace RefereeGame.Core
         /// 골키퍼 자리. 필드 플레이어 20명과 달리 공만 보고 정한다: 공 쪽으로 좌우를 맞추고,
         /// 공이 멀수록 골라인에서 앞으로 나온다. 패스에 휙 끌려가지 않게 최근 공 위치를 평균한다.
         /// </summary>
+        /// <summary>시각 (from, to] 사이에 휘슬을 불 수 있게 된 몸싸움이 있으면 돌려준다.</summary>
+        public bool DuelBetween(float from, float to, out DuelEvent found)
+        {
+            At(to);
+            foreach (var e in duelLog)
+                if (e.Trigger > from && e.Trigger <= to)
+                {
+                    found = e;
+                    return true;
+                }
+            found = new DuelEvent();
+            return false;
+        }
+
         public void Keeper(Side side, float t, out float x, out float z)
         {
             const int samples = 8;
@@ -225,7 +253,15 @@ namespace RefereeGame.Core
                     if (turnover && closeDefender && !shooting && distance < ChallengeRange + 0.4f && (runSpeed >= 3.5f || distance < 2.6f))
                     {
                         // 가까운 수비수가 달려들어 공을 빼앗는다: 빠르면 슬라이딩, 가까우면 어깨로 민다.
-                        duelKind = runSpeed >= 3.5f && distance >= 2f && !(attacks % 4 == 1 && distance < 3.1f) ? DuelKind.Slide : DuelKind.Shoulder;
+                        duelKind = runSpeed >= 3.5f && distance >= 2f && (duels + Variation) % 3 != 1 ? DuelKind.Slide : DuelKind.Shoulder;   // 세 번에 한 번은 어깨로 민다.
+                        duelFoul = (duels * 7 + Variation * 3 + 3) % 5 < (duelKind == DuelKind.Slide ? 3 : 2);
+                        duelLog.Add(new DuelEvent
+                        {
+                            Start = frames.Count * Step,
+                            Trigger = frames.Count * Step + (duelFoul ? 0.15f + 0.8f : duelLength * 0.6f + 0.3f),
+                            Kind = duelKind, Winner = receiver, Loser = now.Holder, Foul = duelFoul,
+                        });
+                        duels++;
                         duelLength = duelKind == DuelKind.Slide ? SlideLength : ShoulderLength;
                         kicker = -1;
                         duelWinner = receiver;
@@ -396,6 +432,15 @@ namespace RefereeGame.Core
                 effort = 0.3f;
             }
 
+            // 파울로 쓰러진 선수는 그 자리에서 넘어진다.
+            bool fallen = i == duelLoser && duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + FallLength;
+            if (fallen)
+            {
+                x = p.X;
+                z = p.Z;
+                effort = 0.3f;
+            }
+
             x = Clamp(x, MinX, MaxX);
             z = Clamp(z, -MaxZ, MaxZ);
 
@@ -415,7 +460,7 @@ namespace RefereeGame.Core
             }
 
             // 미끄러지는 동안은 마찰로 속도가 줄어든다.
-            if (winning && duelKind == DuelKind.Slide)
+            if ((winning && duelKind == DuelKind.Slide) || fallen)
             {
                 ax = -p.VelocityX * 0.1f;
                 az = -p.VelocityZ * 0.1f;
@@ -468,7 +513,13 @@ namespace RefereeGame.Core
                 q.DuelSide = winnerSide;
                 q.Receive = 0;
             }
-            else if (i == duelLoser && sinceDuel > 0.15f && sinceDuel < 0.15f + StumbleLength)
+            else if (i == duelLoser && duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + FallLength)
+            {
+                q.Duel = (sinceDuel - 0.15f) / FallLength;
+                q.DuelKind = DuelKind.Fall;
+                q.DuelSide = loserSide;
+            }
+            else if (i == duelLoser && !duelFoul && sinceDuel > 0.15f && sinceDuel < 0.15f + StumbleLength)
             {
                 q.Duel = (sinceDuel - 0.15f) / StumbleLength;
                 q.DuelKind = DuelKind.Stumble;

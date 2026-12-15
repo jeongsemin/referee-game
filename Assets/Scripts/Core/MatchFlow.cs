@@ -13,6 +13,7 @@ namespace RefereeGame.Core
         Out,          // 공이 나갔다: 재개 방법을 판정한다
         Penalty,      // 페널티킥: 심판의 휘슬 뒤에 찬다
         Injury,       // 선수가 쓰러졌다: 치료와 교체를 마치면 재개 휘슬을 분다
+        Challenge,    // 몸싸움 뒤 경기가 멈췄다: 파울인지 정상인지 판정한다
         HalfWhistle,  // 추가시간까지 끝나 종료 휘슬을 기다린다
         HalfTime,
         FullTime,
@@ -125,6 +126,56 @@ namespace RefereeGame.Core
             Stage = Stage.OpenPlay;
         }
 
+        // ── 몸싸움 판정 ──
+        /// <summary>몸싸움 판정 횟수와 정확한 횟수. 평점에는 넣지 않고 따로 센다.</summary>
+        public int ChallengeCalls { get; private set; }
+        public int ChallengeCorrect { get; private set; }
+        /// <summary>지금 판정할 몸싸움. 공을 뺏은 쪽이 Winner, 뺏긴 쪽이 Loser다.</summary>
+        public DuelEvent Challenge { get; private set; }
+        public Side ChallengeTeam { get; private set; }   // 공을 뺏은 팀
+        /// <summary>직전 판정이 맞았는가.</summary>
+        public bool ChallengeRight { get; private set; }
+        /// <summary>일반 진행 구간을 연 횟수. 구간마다 몸싸움이 달라지게 하는 데 쓴다.</summary>
+        public int Bridge { get; private set; }
+        readonly Random challengeRandom;
+        bool challengeUsed;
+
+        /// <summary>일반 진행 중 몸싸움이 끝났다. 휘슬을 불 상황이면 경기를 멈추고 true. 한 구간에 한 번까지다.</summary>
+        public bool OfferChallenge(DuelEvent duel)
+        {
+            if (Stage != Stage.OpenPlay || challengeUsed || !Challenges) return false;
+            if (Elapsed < 3f || Elapsed > BridgeSeconds - 4f) return false;
+            // 파울과 정상이 비슷하게 섞이도록 묻는다.
+            if (challengeRandom.Next(100) >= (duel.Foul ? 90 : 90)) return false;
+            challengeUsed = true;
+            Challenge = duel;
+            ChallengeTeam = duel.Winner < Tactic.Size ? Side.Attack : Side.Defence;
+            Event = (ChallengeTeam == Side.Attack ? "홍룡 FC" : "청해 FC") + " 선수와 상대 선수가 부딪혔습니다.";
+            Stage = Stage.Challenge;
+            return true;
+        }
+
+        /// <summary>몸싸움을 파울로 보는지 정상으로 보는지 정하고 경기를 잇는다.</summary>
+        public void JudgeChallenge(bool foul)
+        {
+            Require(Stage.Challenge);
+            ChallengeCalls++;
+            ChallengeRight = foul == Challenge.Foul;
+            if (ChallengeRight) ChallengeCorrect++;
+            string team = ChallengeTeam == Side.Attack ? "홍룡 FC" : "청해 FC";
+            string fouled = ChallengeTeam == Side.Attack ? "청해 FC" : "홍룡 FC";
+            if (foul)
+            {
+                stoppages++;
+                Event = team + " 파울, " + fouled + " 프리킥으로 재개";
+            }
+            else Event = "정상적인 몸싸움, 경기 속개";
+            Stage = Stage.OpenPlay;
+        }
+
+        /// <summary>이 경기에서 몸싸움 판정을 낼 것인가. 부상 설정과 함께 켠다.</summary>
+        public bool Challenges { get { return Injuries; } }
+
         // ── 부상과 교체 ──
         /// <summary>한 팀이 교체할 수 있는 인원.</summary>
         public const int MaxSubstitutes = 3;
@@ -168,6 +219,7 @@ namespace RefereeGame.Core
             Session = session;
             Injuries = injuries;
             injuryRandom = new Random(seed ^ 0x1badf00d);
+            challengeRandom = new Random(seed ^ 0x7e57ab1e);
             random = new Random(seed ^ 0x5f3759);
             outRandom = new Random(seed ^ 0x2468ace);
             int count = session.Scenarios.Count;
@@ -230,7 +282,7 @@ namespace RefereeGame.Core
             {
                 if (Stage == Stage.Intro || Stage == Stage.CoinToss || (Stage == Stage.Kickoff && !AfterGoal)) return (Half - 1) * 45;
                 if (Stage == Stage.Scene) return Session.Current.Minute;
-                if (Stage == Stage.OpenPlay || Stage == Stage.Out || Stage == Stage.Injury || Stage == Stage.Goal || Stage == Stage.Penalty || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
+                if (Stage == Stage.OpenPlay || Stage == Stage.Out || Stage == Stage.Injury || Stage == Stage.Challenge || Stage == Stage.Goal || Stage == Stage.Penalty || Stage == Stage.Kickoff) return fromMinute + (toMinute - fromMinute) * Math.Min(1f, Elapsed / BridgeSeconds);
                 return toMinute;
             }
         }
@@ -376,6 +428,8 @@ namespace RefereeGame.Core
             if (addedAnnounced) toMinute = HalfEnd + Added;
             else toMinute = SceneLeftInHalf ? Session.Current.Minute : HalfEnd;
             Elapsed = 0;
+            challengeUsed = false;
+            Bridge++;
             outPending = outRandom.Next(100) < 40;
             // 공이 나가는 구간에는 부상이 겹치지 않게 한다.
             injuryPending = Injuries && !outPending && injuryRandom.Next(100) < 14;

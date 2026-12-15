@@ -10,6 +10,22 @@ namespace RefereeGame.Game
 
         PlayerFigure[] openPlayers;
         OpenPlaySim openPlay;
+        int duelVariation, zoomA = -1, zoomB = -1;
+        float duelZoom;
+        /// <summary>몸싸움 판정 때 두 선수 쪽으로 시선과 화각을 모은다(0이면 평소). </summary>
+        public void SetDuelZoom(float zoom, int a, int b)
+        {
+            duelZoom = zoom;
+            zoomA = a;
+            zoomB = b;
+        }
+
+        /// <summary>구간마다 다른 몸싸움이 나오게 하는 수. 일반 진행을 그리기 전에 정한다.</summary>
+        public void SetDuelVariation(int value)
+        {
+            duelVariation = value;
+            if (openPlay != null) openPlay.Variation = value;
+        }
 
         public void LoadOpenPlay()
         {
@@ -45,7 +61,7 @@ namespace RefereeGame.Game
                 start[i, 0] = spot.x;
                 start[i, 1] = spot.z;
             }
-            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, Kicker);
+            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, Kicker) { Variation = duelVariation };
             lookFromCentre = true;
             ApplyAbsences();
         }
@@ -93,6 +109,14 @@ namespace RefereeGame.Game
             returning = false;
             keepersReturning = false;
             leavingKickoff = false;
+        }
+
+        /// <summary>일반 진행 시각 (from, to] 사이에 휘슬을 불 수 있게 된 몸싸움이 있는가.</summary>
+        public bool DuelBetween(float from, float to, out DuelEvent found) 
+        {
+            found = new DuelEvent();
+            if (openPlay != null) openPlay.Variation = duelVariation;
+            return openPlay != null && openPlay.DuelBetween(from, to, out found);
         }
 
         public void PoseOpenPlay(float t)
@@ -173,6 +197,21 @@ namespace RefereeGame.Game
                     else figure.Slide(state.Duel);
                     continue;
                 }
+                if (state.DuelKind == DuelKind.Fall)
+                {
+                    // 파울로 넘어진 선수: 달리던 자세에서 앞으로 쓰러지고, 뒹굴다가 일어난다.
+                    figure.PlaceSmooth(at, speed > 0.6f ? new Vector3(state.VelocityX, 0, state.VelocityZ) : Vector3.zero, Time.deltaTime);
+                    const float FallPart = 0.17f, LiePart = 0.7f, Entry = 0.08f;
+                    float p = state.Duel;
+                    // 달리던 자세를 먼저 잡아 두고, 넘어지는 자세로 이어서 바뀐다.
+                    figure.Gait(state.Stride * OpenPlaySim.Effort(speed), speed, t, figure.RestStance, Mathf.Clamp01((0.6f - speed) / 0.4f));
+                    figure.Remember();
+                    if (p < FallPart) figure.Fall(Mathf.SmoothStep(0, 1, p / FallPart), false);
+                    else if (p < LiePart) figure.Writhe((p - FallPart) * OpenPlaySim.FallLength);
+                    else figure.GetUp((p - LiePart) / (1f - LiePart), 1f, false);
+                    if (p < Entry) figure.BlendFromRemembered(Mathf.SmoothStep(0, 1, p / Entry));
+                    continue;
+                }
                 figure.PlaceSmooth(at, speed > 0.6f ? new Vector3(state.VelocityX, 0, state.VelocityZ) : ballAt - at, Time.deltaTime);
                 // 경기 중에는 몸 풀기 없이, 멈춘 정도에 따라 쉬는 자세만 섞는다.
                 figure.Gait(state.Stride * OpenPlaySim.Effort(speed), speed, t, figure.RestStance, Mathf.Clamp01((0.6f - speed) / 0.4f));
@@ -203,7 +242,14 @@ namespace RefereeGame.Game
             if (lookFromCentre) follow = Vector3.Lerp(Vector3.zero, follow, Mathf.SmoothStep(0, 1, t / 3f));
             var eye = new Vector3(frame.RefereeX, 1.9f, frame.RefereeZ);
             float refereeSpeed = t > 0.2f ? (frame.RefereeStride - openPlay.At(t - 0.2f).RefereeStride) / 0.2f : 0;
+            if (duelZoom > 0f && zoomA >= 0)
+            {
+                var one = frame.Players[zoomA];
+                var other = frame.Players[zoomB];
+                follow = Vector3.Lerp(follow, new Vector3((one.X + other.X) * 0.5f, 0.5f, (one.Z + other.Z) * 0.5f), duelZoom);
+            }
             Head(eye, follow, 9f, frame.RefereeStride, refereeSpeed, SettledView);
+            if (duelZoom > 0f) camera.fieldOfView = Mathf.Lerp(camera.fieldOfView, 17f, duelZoom);
 
             if (leavingKickoff)
             {
