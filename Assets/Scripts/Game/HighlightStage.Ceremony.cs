@@ -9,6 +9,12 @@ namespace RefereeGame.Game
         public const float TossTime = 1.6f;
         static readonly Vector3 IntroEye = new Vector3(-8.5f, 1.72f, 0);
         public const float WalkTime = 2.5f;
+        /// <summary>터널에서 걸어 나와 줄을 서기까지의 시간(초).</summary>
+        const float IntroWalk = 7.5f;
+        const float TunnelWalk = 7f;
+        bool kickoffFromTunnel;
+        /// <summary>선수들이 킥오프 자리에 도착하기까지의 시간. 이 뒤에 버튼을 보인다.</summary>
+        public float KickoffWalkSeconds { get { return kickoffFromTunnel ? TunnelWalk + 1.2f : WalkTime; } }
 
         Transform centreMarks, coin;
         Side kickingSide;
@@ -86,9 +92,24 @@ namespace RefereeGame.Game
                 openPlayers[i].Reset();
                 var spot = new Vector3(1.5f, 0, z);
                 // 나란히 앞만 보면 줄 끝의 선수가 비스듬히 보이므로 모두 심판 쪽으로 선다.
-                openPlayers[i].Place(spot, IntroEye - spot);
+                var toEye = IntroEye - spot;
+                // 터널에서 한 줄로 걸어 나와 선다. 앞 번호부터 먼저 나온다.
+                var tunnel = new Vector3(TouchX + 2f, 0, (i < Size ? -1f : 1f) * (1.4f + i % Size * 0.15f));
+                float walk = Mathf.Clamp01((t - i % Size * 0.32f) / IntroWalk);
+                if (walk < 1f)
+                {
+                    var path = spot - tunnel;
+                    var at = Vector3.Lerp(tunnel, spot, walk);
+                    // 다 와 갈 때쯤 걷는 방향에서 심판 쪽으로 돌아선다.
+                    var heading = Vector3.Slerp(path.normalized, toEye.normalized, Mathf.SmoothStep(0, 1, (walk - 0.8f) / 0.2f));
+                    openPlayers[i].Place(at, heading);
+                    float speed = path.magnitude / IntroWalk;
+                    openPlayers[i].Run(path.magnitude * walk, speed);
+                    continue;
+                }
+                openPlayers[i].Place(spot, toEye);
                 // 줄을 설 때는 대부분 뒷짐을 지고, 몇 명은 편하게 선다.
-                openPlayers[i].Idle(t, i % 4 == 2 ? Stance.Relaxed : Stance.HandsBack, 1f);
+                openPlayers[i].Idle(t, i % 4 == 2 ? Stance.Relaxed : Stance.HandsBack, Mathf.Clamp01((t - i % Size * 0.32f - IntroWalk) / 0.6f));
             }
             PoseKeepersWaiting(t);
             Head(IntroEye, new Vector3(1.5f, 0, 0), 5f, 0, 0, SettledView);
@@ -306,8 +327,10 @@ namespace RefereeGame.Game
         // 환호하는 선수가 바라보는 심판의 눈 높이 위치
         Vector3 Eye(float end) { return new Vector3(-9f * mirror, 0, end * (16f + eyeBack)); }
 
-        public void LoadKickoff()
+        /// <summary>fromTunnel이 true이면(후반 시작) 선수들이 터널에서 걸어 나와 자리로 간다.</summary>
+        public void LoadKickoff(bool fromTunnel = false)
         {
+            kickoffFromTunnel = fromTunnel;
             LoadOpenPlay();
             ShowCentreMarks();
             openPlay = null;   // 다음 일반 진행은 킥오프 대형에서 새로 시작한다
@@ -322,6 +345,22 @@ namespace RefereeGame.Game
             return new Vector3(spot.x, 0, red ? -spot.y : spot.y);
         }
 
+        // 후반 시작: 골키퍼도 터널에서 걸어 자기 골문 앞으로 간다.
+        void WalkKeepersIn(float t)
+        {
+            for (int i = 0; i < goalkeepers.Length; i++)
+            {
+                float walk = Mathf.Clamp01((t - Size * 0.12f) / TunnelWalk);
+                if (walk >= 1f) continue;
+                var start = Tunnel(Size, i == 0);
+                var target = new Vector3(0, 0, (i == 0 ? -1f : 1f) * (OpenPlaySim.GoalZ - 1.5f));
+                float way = Flat(start, target);
+                goalkeepers[i].Reset();
+                goalkeepers[i].Place(Vector3.Lerp(start, target, walk), target - start);
+                goalkeepers[i].Run(way * walk, way / TunnelWalk);
+            }
+        }
+
         /// <summary>선수들이 자리로 걸어간다. encroach 1이면 상대 선수 하나가 센터서클 안에 서 있다.</summary>
         public void PoseKickoff(float t, float encroach, Side kicking)
         {
@@ -330,14 +369,17 @@ namespace RefereeGame.Game
             for (int i = 0; i < openPlayers.Length; i++)
             {
                 var figure = openPlayers[i];
-                float walk = Mathf.Clamp01(t / (WalkTime * Pace(i)));
+                // 후반 시작에는 터널에서 걸어 나온다. 앞 번호부터 먼저 나오고 모두 같은 걸음으로 걷는다.
+                float walk = kickoffFromTunnel
+                    ? Mathf.Clamp01((t - i % Size * 0.12f) / TunnelWalk)
+                    : Mathf.Clamp01(t / (WalkTime * Pace(i)));
                 var target = KickoffSpot(i);
                 if (i == wrong)
                 {
                     float sign = i < Size ? -1f : 1f;
                     target = Vector3.Lerp(target, new Vector3(EncroachSpot.x, 0, sign * EncroachSpot.y), encroach);
                 }
-                var start = target + new Vector3(2.5f, 0, i < Size ? -2f : 2f);
+                var start = kickoffFromTunnel ? Tunnel(i % Size, i < Size) : target + new Vector3(2.5f, 0, i < Size ? -2f : 2f);
                 var at = Vector3.Lerp(start, target, walk);
                 figure.Reset();
                 bool leaving = i == wrong && encroach > 0f && encroach < 1f;
@@ -345,17 +387,25 @@ namespace RefereeGame.Game
                 {
                     var heading = leaving ? KickoffSpot(i) - at : target - start;
                     figure.Place(at, heading);
-                    figure.Run(leaving ? t * 3f : walk * 3.2f, 2f);
+                    if (kickoffFromTunnel && !leaving)
+                    {
+                        float way = Flat(start, target);
+                        figure.Run(way * walk, way / TunnelWalk);
+                    }
+                    else figure.Run(leaving ? t * 3f : walk * 3.2f, 2f);
                 }
                 else
                 {
                     figure.Place(at, -at);
+                    // 도착한 때(터널에서 오면 선수마다 다르다)부터 센다.
+                    float arrived = kickoffFromTunnel ? TunnelWalk + i % Size * 0.12f : WalkTime * Pace(i);
                     // 공 앞의 두 명은 휘슬을 기다리고, 나머지는 몸을 푼다.
-                    if (i == Kicker) figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((t - WalkTime) / 0.7f));
-                    else figure.WarmUp(t - WalkTime * Pace(i), i);
+                    if (i == Kicker) figure.Idle(t, Stance.HandsOnHips, Mathf.Clamp01((t - arrived) / 0.7f));
+                    else figure.WarmUp(t - arrived, i);
                 }
             }
             PoseKeepersWaiting(t);
+            if (kickoffFromTunnel) WalkKeepersIn(t);
             // 중앙선 옆에서 양 진영을 함께 본다.
             Head(new Vector3(-15.5f, 2.2f, 0), Vector3.zero, 8f, 0, 0, SettledView);
         }

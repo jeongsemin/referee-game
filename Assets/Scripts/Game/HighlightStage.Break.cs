@@ -47,10 +47,10 @@ namespace RefereeGame.Game
             breakView = camera.fieldOfView;
         }
 
-        // 하프타임에 선수들이 들어가는 터널 앞(터치라인 밖)과, 경기 종료 때 서는 두 줄의 자리
+        // 선수들이 드나드는 터널 앞(터치라인 밖, +x쪽)과, 경기 종료 때 서는 두 줄의 자리
         static Vector3 Tunnel(int slot, bool home)
         {
-            return new Vector3(-TouchX - 3f - slot % 3 * 0.8f, 0, (slot - 5f) * 0.55f + (home ? -1.2f : 1.2f));
+            return new Vector3(TouchX + 3f + slot % 3 * 0.8f, 0, (slot - 5f) * 0.55f + (home ? -1.2f : 1.2f));
         }
 
         static Vector3 Row(int slot, bool home) { return new Vector3(-11f + slot * 2.4f, 0, home ? -0.55f : 0.55f); }
@@ -156,7 +156,7 @@ namespace RefereeGame.Game
             figure.Reset();
             if (!full)
             {
-                figure.Place(goal, Vector3.right);
+                figure.Place(goal, Vector3.left);
                 figure.Idle(t + index * 0.4f, figure.RestStance, 1f);
                 return;
             }

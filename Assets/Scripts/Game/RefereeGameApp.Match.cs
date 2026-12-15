@@ -149,7 +149,8 @@ namespace RefereeGame.Game
             sceneTime = 0;
             clearedAt = -1;
             wasEncroaching = flow.Encroaching;
-            stage.LoadKickoff();
+            // 후반 시작에는 선수들이 터널에서 다시 걸어 나온다.
+            stage.LoadKickoff(flow.Half == 2 && !flow.AfterGoal);
             PoseKickoffNow();
             hands.Show(Gesture.None);
         }
@@ -273,7 +274,7 @@ namespace RefereeGame.Game
         void DrawKickoff()
         {
             // 선수들이 도착하기 전에는 버튼을 보여 주지 않는다.
-            if (sceneTime < HighlightStage.WalkTime) return;
+            if (sceneTime < stage.KickoffWalkSeconds) return;
             string text = flow.Event ?? (TeamName(flow.KickoffTeam) + "의 킥오프입니다. 선수 위치를 확인하세요.");
             Panel(new Rect(290, 550, 700, 150), () =>
             {
