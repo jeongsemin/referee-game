@@ -41,6 +41,9 @@ namespace RefereeGame.Game
         /// <summary>
         /// 일반 진행이 멈춘 자리에서 부상 장면을 시작한다. team의 slot번 여분 선수가 쓰러지고 number번 선수가 교체로 들어온다.
         /// </summary>
+        /// <summary>쓰러진 선수의 등번호. 부상 장면이 아니면 0.</summary>
+        public int InjuredNumber { get { return injured == null ? 0 : injured.Number; } }
+
         public void BeginInjury(Side team, int slot, int number, float openTime)
         {
             injuryFrame = openPlay.At(openTime);

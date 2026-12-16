@@ -281,7 +281,7 @@ namespace RefereeGame.Game
             string line = injuryTime < stage.InjuryTreatAt ? team + " 선수가 쓰러졌습니다. 의료진이 들어옵니다."
                 : injuryTime < stage.InjuryLimpAt ? "의료진이 " + team + " 선수를 치료하고 있습니다."
                 : injuryTime < stage.InjuryAfterCut ? team + " 선수가 부축을 받아 나갑니다."
-                : "교체  부상 선수  →  IN " + (12 + flow.Substitutes(flow.InjuredTeam)) + "번 (" + team + ", 교체 "
+                : "교체  OUT " + stage.InjuredNumber + "번  →  IN " + (12 + flow.Substitutes(flow.InjuredTeam)) + "번 (" + team + ", 교체 "
                     + (flow.Substitutes(flow.InjuredTeam) + 1) + "/" + MatchFlow.MaxSubstitutes + ")";
             if (injuryTime < stage.InjurySeconds)
             {

@@ -32,8 +32,12 @@ namespace RefereeGame.Game
         public readonly float PenaltyRun, Nerve;
         public readonly bool Stutters;
 
+        /// <summary>등번호.</summary>
+        public readonly int Number;
+
         public PlayerFigure(Transform parent, Color shirt, Color shorts, int number)
         {
+            Number = number;
             Style = number % 2 == 0 ? RunStyle.Strider : RunStyle.Patter;
             variation = 1f + (number * 7 % 13 - 6) * 0.01f;
             int seed = number * 13 + (shirt.r > shirt.b ? 0 : 7);

@@ -578,7 +578,7 @@ namespace RefereeGame.Game
                 if (flow.HomeSubstitutes + flow.AwaySubstitutes > 0)
                     GUILayout.Label("부상 교체 " + RedTeam + " " + flow.HomeSubstitutes + "명, " + BlueTeam + " " + flow.AwaySubstitutes + "명", label);
                 GUILayout.Label("경기 중 몸싸움 판정 " + flow.ChallengeCorrect + " / " + flow.ChallengeCalls + " 정확 (평점에는 넣지 않음)", label);
-                scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(370));
+                scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(flow.HomeSubstitutes + flow.AwaySubstitutes > 0 ? 300 : 335));
                 foreach (var v in match.Verdicts)
                 {
                     GUILayout.Label(v.Scenario.Minute + "분  " + (v.Score == 100 ? "[정확]" : v.CallCorrect ? "[카드 오류]" : "[오심]")
