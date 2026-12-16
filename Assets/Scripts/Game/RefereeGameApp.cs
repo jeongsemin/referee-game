@@ -319,6 +319,14 @@ namespace RefereeGame.Game
             if (phase != Phase.Flow) time = (flow.Half == 1 ? "전반 " : "후반 ") + match.Current.Minute.ToString("00") + ":" + ((int)elapsed).ToString("00");
             if (phase == Phase.Watching && replaying) time += "  (다시 보기)";
             GUI.Label(new Rect(36, 66, 568, 36), time, nameStyle);
+            // 교체를 한 번이라도 했으면 팀별 교체 수를 보여 준다.
+            if (flow.HomeSubstitutes + flow.AwaySubstitutes > 0)
+            {
+                var before = nameStyle.alignment;
+                nameStyle.alignment = TextAnchor.MiddleRight;
+                GUI.Label(new Rect(300, 66, 300, 36), "교체 " + flow.HomeSubstitutes + " : " + flow.AwaySubstitutes, nameStyle);
+                nameStyle.alignment = before;
+            }
         }
 
         string SentOffText(Side side)
@@ -567,6 +575,8 @@ namespace RefereeGame.Game
                     + " / 통과 " + match.League.PassRating, label);
                 GUILayout.Label(match.Promoted ? "통과! 다음 단계에 도전할 수 있습니다." : "통과하지 못했습니다. 다시 도전하세요.", label);
                 GUILayout.Label("스로인·코너킥·골킥 판정 " + flow.OutCorrect + " / " + flow.OutCalls + " 정확 (평점에는 넣지 않음)", label);
+                if (flow.HomeSubstitutes + flow.AwaySubstitutes > 0)
+                    GUILayout.Label("부상 교체 " + RedTeam + " " + flow.HomeSubstitutes + "명, " + BlueTeam + " " + flow.AwaySubstitutes + "명", label);
                 GUILayout.Label("경기 중 몸싸움 판정 " + flow.ChallengeCorrect + " / " + flow.ChallengeCalls + " 정확 (평점에는 넣지 않음)", label);
                 scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(370));
                 foreach (var v in match.Verdicts)

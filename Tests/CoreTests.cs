@@ -494,7 +494,7 @@ static class CoreTests
             var duelStart = new float[OpenPlaySim.Count, 2];
             for (int i = 0; i < OpenPlaySim.Count; i++) { duelStart[i, 0] = i % 10 * 2.5f - 11f; duelStart[i, 1] = (i < 10 ? -1f : 1f) * (3f + i % 3 * 4f); }
             var duelSim = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, duelStart, 8);
-            int steps = 0;
+            int steps = 0, duelBridge = -1;
             float simTime = 0;
             while (flow.Stage != Stage.FullTime && steps++ < 6000)
             {
@@ -504,6 +504,13 @@ static class CoreTests
                 else if (flow.Stage == Stage.OpenPlay)
                 {
                     flow.Tick(0.5f);
+                    // 실제 경기처럼 구간마다 일반 진행을 새로 시작한다.
+                    if (flow.Bridge != duelBridge)
+                    {
+                        duelBridge = flow.Bridge;
+                        duelSim = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, duelStart, 8) { Variation = seed + flow.Bridge };
+                        simTime = 0;
+                    }
                     duelSim.Variation = seed + flow.Bridge;
                     DuelEvent ev;
                     if (duelSim.DuelBetween(simTime, simTime + 0.5f, out ev) && flow.OfferChallenge(ev))

@@ -83,6 +83,7 @@ namespace RefereeGame.Core
 
         // 계산 중인 상태
         int pass;               // 이번 공격에서 몇 번째 패스인가
+        bool passSeeded;
         float held, flight, flightTime, fromX, fromZ, sinceTurnover = 100f, sinceKick = 100f, passPower;
         int kicker = -1;
         // 이번 패스의 모양: 공이 가장 높이 뜨는 높이, 머리로 받는지, 몸싸움으로 빼앗는지
@@ -199,6 +200,12 @@ namespace RefereeGame.Core
             sinceTurnover += Step;
             sinceKick += Step;
             sinceDuel += Step;
+            // 구간마다 첫 공 뺏김이 오는 때가 달라지게, 패스 순서를 중간쯤에서 시작한다(없으면 매번 22초쯤에 첫 몸싸움이 난다).
+            if (!passSeeded)
+            {
+                passSeeded = true;
+                pass = 6 + Variation % 5;
+            }
 
             // 공을 가졌거나 받을 선수가 퇴장당했으면 가장 가까운 동료가 잡는다.
             if (absent[now.Holder])

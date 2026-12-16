@@ -139,7 +139,8 @@ namespace RefereeGame.Core
         /// <summary>일반 진행 구간을 연 횟수. 구간마다 몸싸움이 달라지게 하는 데 쓴다.</summary>
         public int Bridge { get; private set; }
         readonly Random challengeRandom;
-        bool challengeUsed;
+        int challengesInBridge;
+        float lastChallengeAt;
 
         /// <summary>파울이면 알맞은 카드. 경고가 이미 있는 선수의 파울은 퇴장이 정답이다(경고 누적).</summary>
         public Card ChallengeCorrectCard { get; private set; }
@@ -175,11 +176,15 @@ namespace RefereeGame.Core
         /// <summary>일반 진행 중 몸싸움이 끝났다. 휘슬을 불 상황이면 경기를 멈추고 true. 한 구간에 한 번까지다.</summary>
         public bool OfferChallenge(DuelEvent duel)
         {
-            if (Stage != Stage.OpenPlay || challengeUsed || !Challenges) return false;
-            if (Elapsed < 3f || Elapsed > BridgeSeconds - 4f) return false;
+            if (Stage != Stage.OpenPlay || !Challenges) return false;
+            // 긴 구간(20초 이상)에서는 한 번 더 낼 수 있다. 두 번 사이는 8초 이상 벌린다.
+            int allowed = BridgeSeconds >= 20f ? 2 : 1;
+            if (challengesInBridge >= allowed || (challengesInBridge > 0 && Elapsed < lastChallengeAt + 8f)) return false;
+            if (Elapsed < 2.5f || Elapsed > BridgeSeconds - 3.5f) return false;
             // 파울과 정상이 비슷하게 섞이도록 묻는다.
-            if (challengeRandom.Next(100) >= 90) return false;
-            challengeUsed = true;
+            if (challengeRandom.Next(100) >= 75) return false;
+            challengesInBridge++;
+            lastChallengeAt = Elapsed;
             Challenge = duel;
             ChallengeTeam = duel.Winner < Tactic.Size ? Side.Attack : Side.Defence;
             ChallengeCanDismiss = OpenPlaySim.CanBeDismissed(duel.Winner);
@@ -508,7 +513,7 @@ namespace RefereeGame.Core
             if (addedAnnounced) toMinute = HalfEnd + Added;
             else toMinute = SceneLeftInHalf ? Session.Current.Minute : HalfEnd;
             Elapsed = 0;
-            challengeUsed = false;
+            challengesInBridge = 0;
             Bridge++;
             outPending = outRandom.Next(100) < 40;
             // 공이 나가는 구간에는 부상이 겹치지 않게 한다.
