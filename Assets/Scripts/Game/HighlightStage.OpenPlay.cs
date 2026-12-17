@@ -61,7 +61,7 @@ namespace RefereeGame.Game
                 start[i, 0] = spot.x;
                 start[i, 1] = spot.z;
             }
-            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, Kicker) { Variation = duelVariation };
+            openPlay = new OpenPlaySim(Tactic.Of(Side.Attack), Tactic.Of(Side.Defence), start, Kicker, KickoffEyeX, KickoffEyeZ) { Variation = duelVariation };
             lookFromCentre = true;
             ApplyAbsences();
         }

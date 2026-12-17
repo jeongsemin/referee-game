@@ -42,6 +42,10 @@ namespace RefereeGame.Game
         };
         static readonly Vector2 EncroachSpot = new Vector2(-1.5f, 4.5f);
 
+        // 킥오프를 기다리는 심판의 자리. 공격수 둘이 중앙선 위 바로 앞(2.5m)에 서므로 정면을 피해 선다.
+        // 일반 진행도 이 자리에서 시작해 시점이 끊기지 않는다.
+        const float KickoffEyeX = -18f, KickoffEyeZ = 5f;
+
         int Kicker { get { return (kickingSide == Side.Attack ? 0 : Size) + 8; } }
 
         // 빠른 선수일수록 먼저 도착한다 (0.7~1)
@@ -408,8 +412,8 @@ namespace RefereeGame.Game
             }
             PoseKeepersWaiting(t);
             if (kickoffFromTunnel) WalkKeepersIn(t);
-            // 중앙선 옆에서 양 진영을 함께 본다.
-            Head(new Vector3(-15.5f, 2.2f, 0), Vector3.zero, 8f, 0, 0, SettledView);
+            // 중앙선 옆에서 양 진영을 함께 본다. 중앙선 바로 앞은 선수들이 서 있어 시야가 막히므로 비스듬히 비켜선다.
+            Head(new Vector3(KickoffEyeX, 2.2f, KickoffEyeZ), Vector3.zero, 8f, 0, 0, SettledView);
         }
     }
 }
