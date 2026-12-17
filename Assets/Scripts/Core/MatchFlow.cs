@@ -141,6 +141,8 @@ namespace RefereeGame.Core
         readonly Random challengeRandom;
         int challengesInBridge;
         float lastChallengeAt;
+        /// <summary>이 구간부터는 몸싸움 판정이 한 번도 없었으면 만나는 첫 몸싸움을 반드시 묻는다.</summary>
+        const int GuaranteeBridge = 3;
 
         /// <summary>파울이면 알맞은 카드. 경고가 이미 있는 선수의 파울은 퇴장이 정답이다(경고 누적).</summary>
         public Card ChallengeCorrectCard { get; private set; }
@@ -181,8 +183,9 @@ namespace RefereeGame.Core
             int allowed = BridgeSeconds >= 20f ? 2 : 1;
             if (challengesInBridge >= allowed || (challengesInBridge > 0 && Elapsed < lastChallengeAt + 8f)) return false;
             if (Elapsed < 2.5f || Elapsed > BridgeSeconds - 3.5f) return false;
-            // 파울과 정상이 비슷하게 섞이도록 묻는다.
-            if (challengeRandom.Next(100) >= 75) return false;
+            // 파울과 정상이 비슷하게 섞이도록 묻는다. 다만 세 번째 구간부터는 아직 한 번도 묻지 않았다면 무조건 묻는다(경기당 최소 1회).
+            bool none = challengeLog.Count == 0;
+            if (!(none && Bridge >= GuaranteeBridge) && challengeRandom.Next(100) >= 75) return false;
             challengesInBridge++;
             lastChallengeAt = Elapsed;
             Challenge = duel;

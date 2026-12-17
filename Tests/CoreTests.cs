@@ -488,9 +488,10 @@ static class CoreTests
         int offered = 0, fouls = 0, rightCalls = 0, calls = 0, yellowFouls = 0, redFouls = 0, dismissals = 0;
         bool heroless = false;
         bool challengeOk = true;
+        int noChallengeMatches = 0;
         for (int seed = 0; seed < 120; seed++)
         {
-            var flow = new MatchFlow(new MatchSession(0, false, seed), seed, true);
+            var flow = new MatchFlow(new MatchSession(seed % 4, false, seed), seed, true);
             var duelStart = new float[OpenPlaySim.Count, 2];
             for (int i = 0; i < OpenPlaySim.Count; i++) { duelStart[i, 0] = i % 10 * 2.5f - 11f; duelStart[i, 1] = (i < 10 ? -1f : 1f) * (3f + i % 3 * 4f); }
             var duelSim = new OpenPlaySim(Tactic.Possession, Tactic.CounterBlock, duelStart, 8);
@@ -547,11 +548,50 @@ static class CoreTests
             }
             int logged = 0, loggedRight = 0;
             foreach (var rec in flow.ChallengeLog) { logged++; if (rec.Right) loggedRight++; }
+            if (logged == 0) noChallengeMatches++;
             challengeOk &= logged == flow.ChallengeCalls && loggedRight == flow.ChallengeCorrect;
             challengeOk &= flow.Stage == Stage.FullTime && flow.Session.SentOff(Side.Attack) <= 3 && flow.Session.SentOff(Side.Defence) <= 3;
         }
         Check(challengeOk && offered > 60 && fouls > offered / 5 && fouls < offered * 9 / 10 && rightCalls > 0 && rightCalls < calls,
             "몸싸움 판정이 나오고 파울과 정상이 섞이며 경기를 잇는다 (" + offered + "번, 파울 " + fouls + ", 정확 " + rightCalls + ")");
+        Check(noChallengeMatches == 0, "몸싸움 판정이 한 번도 없는 경기가 없다 (없던 경기 " + noChallengeMatches + " / 120)");
+        // 몸싸움이 드문 경기: 네 번째 구간에서 단 한 번만 몸싸움이 나와도 반드시 판정을 묻는다.
+        int sparseNone = 0;
+        for (int seed = 0; seed < 120; seed++)
+        {
+            var flow = new MatchFlow(new MatchSession(seed % 4, false, seed), seed, true);
+            bool offeredOnce = false;
+            int steps = 0;
+            while (flow.Stage != Stage.FullTime && steps++ < 6000)
+            {
+                if (flow.Stage == Stage.Intro) flow.CallCaptains();
+                else if (flow.Stage == Stage.CoinToss) { flow.TossCoin(); flow.TakePositions(); }
+                else if (flow.Stage == Stage.Kickoff || flow.Stage == Stage.HalfWhistle) flow.Whistle();
+                else if (flow.Stage == Stage.OpenPlay)
+                {
+                    flow.Tick(0.5f);
+                    if (!offeredOnce && flow.Bridge >= 4 && flow.Elapsed > 3f)
+                    {
+                        var ev = new DuelEvent { Start = 0f, Trigger = 1f, Kind = DuelKind.Shoulder, Winner = 0, Loser = 11, Foul = false, Card = Card.None };
+                        offeredOnce = true;
+                        if (flow.OfferChallenge(ev)) flow.JudgeChallenge(false);
+                    }
+                }
+                else if (flow.Stage == Stage.HalfTime) flow.StartSecondHalf();
+                else if (flow.Stage == Stage.Goal) flow.ConfirmGoal();
+                else if (flow.Stage == Stage.Penalty) flow.TakePenalty();
+                else if (flow.Stage == Stage.Scene)
+                {
+                    var s = flow.Session;
+                    s.Decide(Call.PlayOn, Card.None);
+                    flow.ResolveScene(s.Confirm());
+                }
+                else if (flow.Stage == Stage.Injury) flow.ResumeAfterInjury();
+                else flow.JudgeOut(flow.Out.Correct);
+            }
+            if (flow.ChallengeLog.Count == 0) sparseNone++;
+        }
+        Check(sparseNone == 0, "몸싸움이 드문 경기에서도 최소 한 번은 판정을 묻는다 (못 물은 경기 " + sparseNone + " / 120)");
         Check(yellowFouls > 5 && !heroless && challengeOk,
             "파울의 심한 정도가 나뉘고 퇴장은 카드 대상 선수에게만 간다 (경고감 " + yellowFouls + ", 퇴장감 " + redFouls + ", 퇴장 " + dismissals + ")");
 
