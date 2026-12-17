@@ -22,6 +22,10 @@ namespace RefereeGame.Game
         PlayFrame injuryFrame;
         Side injuredTeam;
         int injuredExtra, injuredSlot;
+        // 부상마다 달라지는 연출. 선수 자리·번호·시각으로 정해져 같은 부상은 늘 같다.
+        // injuryStyle: 0 앞으로 엎어져 무릎, 1 뒤로 넘어져 발목, 2 옆으로 넘어져 허벅지 뒤. medicStyle: 의료진 역할 조합.
+        int injuryStyle, medicStyle;
+        float injurySide = 1f;
         Vector3 injuredAt, refereeFrom, refereeTo;
         float arriveAt, upAt, walkAt, refereeMove, medicRun, injuryAt;
 
@@ -54,6 +58,11 @@ namespace RefereeGame.Game
             injuredSlot = team == Side.Attack ? slot : BlueExtraSlots[slot];
             injured = extras[slot];
             injured.Root.gameObject.SetActive(true);
+            int hash = injuredSlot * 31 + number * 7 + Mathf.FloorToInt(openTime * 10f) + (team == Side.Attack ? 0 : 5);
+            hash = Mathf.Abs(hash);
+            injuryStyle = hash % 3;
+            injurySide = hash / 3 % 2 == 0 ? 1f : -1f;
+            medicStyle = hash / 7 % 3;
             var state = injuryFrame.Players[injuredSlot];
             // 달리던 채 쓰러지므로 멈추는 자리에서 넘어진다.
             injuredAt = StopAt(state, InjuryStop);
@@ -97,7 +106,15 @@ namespace RefereeGame.Game
         // 쓰러진 선수 곁에 무릎 꿇는 자리. 선수는 z축 방향으로 눕는다.
         Vector3 MedicSpot(int which) { return injuredAt + new Vector3(which == 0 ? 0.95f : -0.95f, 0, 0); }
 
-        Vector3 LyingFacing { get { return new Vector3(0, 0, injuredTeam == Side.Attack ? 1f : -1f); } }
+        // 옆으로 넘어지면 머리가 옆(z축)으로 놓이도록 몸을 x축 방향으로 돌려 세우고, 나머지는 z축 방향으로 눕는다.
+        Vector3 LyingFacing
+        {
+            get
+            {
+                if (injuryStyle == 2) return new Vector3(1f, 0, 0);
+                return new Vector3(0, 0, injuredTeam == Side.Attack ? 1f : -1f);
+            }
+        }
 
         /// <summary>
         /// 교체를 마치고 일반 진행으로 돌아가기 전에 자리를 정리한다. 교체 선수가 그 자리를 이어받고 쓰러진 선수는 빠진다.
@@ -192,10 +209,10 @@ namespace RefereeGame.Game
                 float lying = t - FallStart - FallLength;
                 if (t < upAt)
                 {
-                    if (lying < 0f) figure.Fall(Mathf.SmoothStep(0, 1, (t - FallStart) / FallLength), false);
-                    else figure.Writhe(lying);
+                    if (lying < 0f) figure.InjuryFall(injuryStyle, Mathf.SmoothStep(0, 1, (t - FallStart) / FallLength), injurySide);
+                    else figure.InjuryLie(injuryStyle, lying, injurySide);
                 }
-                else figure.GetUp((t - upAt) / UpLength, 1f, false);
+                else figure.InjuryGetUp(injuryStyle, (t - upAt) / UpLength, injurySide);
                 return;
             }
             // 부축받아 걷는다.
@@ -252,6 +269,14 @@ namespace RefereeGame.Game
             figure.Look(injuredAt + Vector3.up * 0.3f, 0.85f, Time.deltaTime);
         }
 
+        // 치료하는 동안 의료진의 역할. 0 무릎 꿇고 살핌, 1 서서 스프레이, 2 서서 벤치를 부름.
+        int MedicRole(int m)
+        {
+            if (medicStyle == 1) return m == 0 ? 0 : 1;
+            if (medicStyle == 2) return m == 0 ? 2 : 0;
+            return 0;
+        }
+
         void PoseMedics(float t, bool gone)
         {
             for (int m = 0; m < medics.Length; m++)
@@ -273,17 +298,33 @@ namespace RefereeGame.Game
                 }
                 else if (t < upAt)
                 {
-                    medic.Place(spot, injuredAt - spot);
-                    medic.Treat(t + m * 1.3f);
-                    // 도착하자마자 무릎을 꿇는다.
-                    float kneel = Mathf.SmoothStep(0, 1, (t - arriveAt) / 0.5f);
-                    if (kneel < 1f) medic.KneelUp(0.55f * kneel);
+                    int role = MedicRole(m);
+                    if (role == 2)
+                    {
+                        // 선 채 터치라인 쪽 벤치에 손을 흔든다.
+                        medic.Place(spot, Vector3.right + Vector3.forward * 0.3f);
+                        medic.Beckon(t + m);
+                    }
+                    else if (role == 1)
+                    {
+                        medic.Place(spot, injuredAt - spot);
+                        medic.Spray(t + m);
+                    }
+                    else
+                    {
+                        medic.Place(spot, injuredAt - spot);
+                        medic.Treat(t + m * 1.3f);
+                        // 도착하자마자 무릎을 꿇는다.
+                        float kneel = Mathf.SmoothStep(0, 1, (t - arriveAt) / 0.5f);
+                        if (kneel < 1f) medic.KneelUp(0.55f * kneel);
+                    }
                 }
                 else if (t < walkAt)
                 {
-                    // 쓰러진 선수를 일으켜 세우며 함께 일어선다.
+                    // 쓰러진 선수를 일으켜 세우며 함께 일어선다. 서 있던 의료진은 그대로 곁에 선다.
                     medic.Place(spot, injuredAt - spot);
-                    medic.KneelUp(Mathf.Lerp(0.55f, 1f, (t - upAt) / UpLength));
+                    if (MedicRole(m) == 0) medic.KneelUp(Mathf.Lerp(0.55f, 1f, (t - upAt) / UpLength));
+                    else medic.Idle(t, Stance.Relaxed, 1f);
                 }
                 else
                 {

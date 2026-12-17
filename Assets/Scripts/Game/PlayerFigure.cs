@@ -664,6 +664,122 @@ namespace RefereeGame.Game
             head.localRotation = Quaternion.Euler(-20f + 8f * roll, 12f * roll, 0);
         }
 
+        // ── 부상 변형 ──
+        // style 0: 앞으로 엎어져 무릎을 잡음(위의 Fall·Writhe), 1: 뒤로 넘어져 발목을 감쌈, 2: 옆으로 넘어져 허벅지 뒤를 잡음.
+        // side는 다친 다리 쪽(1이면 오른쪽).
+
+        /// <summary>부상으로 쓰러지는 모습. amount 0→1. 호출 전에 Reset한 상태에서 부른다.</summary>
+        public void InjuryFall(int style, float amount, float side)
+        {
+            if (style == 0)
+            {
+                Fall(amount, false);
+                return;
+            }
+            Down = amount;
+            Sliding = false;
+            float air = Mathf.Sin(amount * Mathf.PI);
+            InjuryLie(style, 0f, side);
+            // 눕는 자세를 amount만큼 섞고, 쓰러지는 도중에는 팔을 휘저으며 몸이 뜬다.
+            var lie = new[] { body, chest, head, leftLeg, rightLeg, leftKnee, rightKnee, leftArm, rightArm, leftElbow, rightElbow };
+            foreach (var joint in lie) joint.localRotation = Quaternion.Slerp(Quaternion.identity, joint.localRotation, Mathf.SmoothStep(0, 1, amount));
+            body.localPosition = new Vector3(0, 0.14f * amount + 0.25f * air, 0);
+            leftArm.localRotation *= Quaternion.Euler(-40f * air, 0, -35f * air);
+            rightArm.localRotation *= Quaternion.Euler(-40f * air, 0, 35f * air);
+        }
+
+        /// <summary>쓰러진 채 괴로워하는 모습. time은 쓰러진 뒤의 시간.</summary>
+        public void InjuryLie(int style, float time, float side)
+        {
+            if (style == 0)
+            {
+                Writhe(time);
+                return;
+            }
+            Down = 1f;
+            Sliding = false;
+            var hurtLeg = side > 0 ? rightLeg : leftLeg;
+            var hurtKnee = side > 0 ? rightKnee : leftKnee;
+            var freeLeg = side > 0 ? leftLeg : rightLeg;
+            var freeKnee = side > 0 ? leftKnee : rightKnee;
+            float roll = Mathf.Sin(time * 1.6f);
+            float grip = 0.5f + 0.5f * Mathf.Sin(time * 3.1f);
+            body.localPosition = new Vector3(0, style == 1 ? -0.05f : 0.14f, 0);
+            if (style == 1)
+            {
+                // 등을 대고 누워 몸을 일으키며 발목을 감싼다.
+                body.localRotation = Quaternion.Euler(-85f, 0, 6f * roll * side);
+                chest.localRotation = Quaternion.Euler(30f + 8f * grip, 0, 0);
+                head.localRotation = Quaternion.Euler(24f, 0, 4f * roll);
+                hurtLeg.localRotation = Quaternion.Euler(-52f + 8f * grip, 0, 0);
+                hurtKnee.localRotation = Quaternion.Euler(72f + 14f * grip, 0, 0);
+                freeLeg.localRotation = Quaternion.Euler(-12f, 0, -side * 6f);
+                freeKnee.localRotation = Quaternion.Euler(14f, 0, 0);
+                leftArm.localRotation = Quaternion.Euler(-50f + 8f * grip, 0, -6f);
+                rightArm.localRotation = Quaternion.Euler(-50f + 8f * grip, 0, 6f);
+                leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(-25f, 0, 0);
+            }
+            else
+            {
+                // 옆으로 누워 몸을 웅크리고 다친 쪽 허벅지 뒤를 움켜쥔다. 다친 다리가 위로 온다.
+                body.localRotation = Quaternion.Euler(0, 0, side * 85f) * Quaternion.Euler(0, 6f * roll, 0);
+                chest.localRotation = Quaternion.Euler(30f + 5f * grip, 0, 0);
+                head.localRotation = Quaternion.Euler(18f, 0, 0);
+                hurtLeg.localRotation = Quaternion.Euler(-58f + 6f * grip, 0, 0);
+                hurtKnee.localRotation = Quaternion.Euler(78f, 0, 0);
+                freeLeg.localRotation = Quaternion.Euler(-36f, 0, 0);
+                freeKnee.localRotation = Quaternion.Euler(64f, 0, 0);
+                var hurtArm = side > 0 ? rightArm : leftArm;
+                var otherArm = side > 0 ? leftArm : rightArm;
+                hurtArm.localRotation = Quaternion.Euler(-48f + 8f * grip, 0, side * 6f);
+                otherArm.localRotation = Quaternion.Euler(-35f, 0, -side * 25f);
+                leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(-14f, 0, 0);
+            }
+        }
+
+        /// <summary>쓰러진 자세에서 부축받아 일어나기. progress 0→1.</summary>
+        public void InjuryGetUp(int style, float progress, float side)
+        {
+            if (style == 0)
+            {
+                GetUp(progress, 1f, false);
+                return;
+            }
+            InjuryLie(style, 0f, side);
+            KneelUp(progress);
+            Down = 1f - Mathf.Clamp01(progress);
+            Sliding = false;
+        }
+
+        /// <summary>서서 몸을 숙이고 냉각 스프레이를 뿌리는 의료진.</summary>
+        public void Spray(float time)
+        {
+            float work = Mathf.Sin(time * 5f);
+            body.localRotation = Quaternion.Euler(8f, 0, 0);
+            chest.localRotation = Quaternion.Euler(34f, 0, 0);
+            head.localRotation = Quaternion.Euler(22f, 0, 0);
+            leftLeg.localRotation = Quaternion.Euler(-14f, 0, -4f);
+            rightLeg.localRotation = Quaternion.Euler(10f, 0, 4f);
+            leftKnee.localRotation = Quaternion.Euler(26f, 0, 0);
+            rightKnee.localRotation = Quaternion.Euler(14f, 0, 0);
+            rightArm.localRotation = Quaternion.Euler(-72f + 4f * work, 0, 6f);
+            rightElbow.localRotation = Quaternion.Euler(-18f, 0, 0);
+            leftArm.localRotation = Quaternion.Euler(-30f, 0, -10f);
+            leftElbow.localRotation = Quaternion.Euler(-55f, 0, 0);
+        }
+
+        /// <summary>서서 한 팔을 머리 위로 들어 벤치를 부르는 의료진.</summary>
+        public void Beckon(float time)
+        {
+            float wave = Mathf.Sin(time * 4f);
+            chest.localRotation = Quaternion.Euler(4f, 0, 0);
+            rightArm.localRotation = Quaternion.Euler(-8f, 0, 168f + 8f * wave);
+            rightElbow.localRotation = Quaternion.Euler(-14f, 0, 0);
+            leftArm.localRotation = Quaternion.Euler(-12f, 0, -18f);
+            leftElbow.localRotation = Quaternion.Euler(-50f, 0, 0);
+            head.localRotation = Quaternion.Euler(-6f, 0, 0);
+        }
+
         /// <summary>쓰러진 선수 곁에 한쪽 무릎을 꿇고 치료하는 의료진. 두 팔로 다리를 살핀다.</summary>
         public void Treat(float time)
         {
@@ -698,27 +814,45 @@ namespace RefereeGame.Game
         }
 
         /// <summary>
-        /// 편하게 서 있는 자세. 몸을 곧게 세우고 팔을 늘어뜨린 채, 숨을 쉬며 가끔 체중을 옮긴다.
-        /// 팔의 기준 자세가 이미 약간 벌어져 있어 몸 쪽으로 조금 모은다.
+        /// 편하게 서 있는 자세. 발을 어깨너비쯤 벌리고 무릎을 살짝 굽힌 채, 체중을 한쪽 발에 실었다가 옮긴다.
+        /// 선수마다 발 벌림, 한쪽 발을 내미는 정도, 상체가 도는 정도, 팔 굽힘이 다르다.
+        /// 팔의 기준 자세가 약간 벌어져 있어 몸 쪽으로 조금 모은다.
         /// </summary>
         public void Ready(float time)
         {
             float own = variation * 97f;   // 선수마다 박자와 자세가 다르게
             float breath = Mathf.Sin(time * 1.7f + own);
-            float shift = Mathf.Sin(time * 0.45f + own);   // -1 왼발, 1 오른발에 체중
+            float shift = Mathf.Sin(time * 0.55f + own);   // -1 왼발, 1 오른발에 체중
             float left = Mathf.Max(0, shift), right = Mathf.Max(0, -shift);   // 힘을 뺀 쪽 무릎
-            float open = 1.5f + Mathf.Repeat(own, 2f);
+            float spread = 6f + Mathf.Repeat(own, 3f) * 1.5f;   // 발 벌림
+            float stagger = Mathf.Sin(own * 1.7f);   // 양수면 왼발, 음수면 오른발을 조금 내민다
+            float twist = 9f * Mathf.Sin(own * 2.3f);   // 선수마다 상체가 도는 정도
+            float kneeL = 6f + 16f * left, kneeR = 6f + 16f * right;
+            // 무릎이 굽으면 엉덩이도 함께 굽혀 발이 몸 아래에 오게 한다.
+            float hipL = 3f + kneeL * 0.5f + 5f * Mathf.Max(0, stagger), hipR = 3f + kneeR * 0.5f + 5f * Mathf.Max(0, -stagger);
+            // 곧은 쪽 다리가 땅에 닿도록 몸이 낮아지는 만큼 내린다.
+            float dropL = LegDrop(hipL, kneeL), dropR = LegDrop(hipR, kneeR);
 
-            body.localPosition = new Vector3(0.018f * shift, -0.004f - 0.006f * Mathf.Abs(shift), 0);
-            body.localRotation = Quaternion.Euler(0, 0, -1.2f * shift);
-            chest.localRotation = Quaternion.Euler(2f + 0.8f * breath, 2.5f * Mathf.Sin(time * 0.3f + own), 1.2f * shift);
-            leftLeg.localRotation = Quaternion.Euler(-2f - 4f * left, 0, -open);
-            rightLeg.localRotation = Quaternion.Euler(-2f - 4f * right, 0, open);
-            leftKnee.localRotation = Quaternion.Euler(3f + 9f * left, 0, 0);
-            rightKnee.localRotation = Quaternion.Euler(3f + 9f * right, 0, 0);
-            leftArm.localRotation = Quaternion.Euler(2f + 0.8f * breath, 0, 3f - 0.5f * breath);
-            rightArm.localRotation = Quaternion.Euler(2f + 0.8f * breath, 0, -3f + 0.5f * breath);
-            leftElbow.localRotation = rightElbow.localRotation = Quaternion.Euler(-12f, 0, 0);
+            body.localPosition = new Vector3(0.05f * shift, -Mathf.Min(dropL, dropR), 0);
+            body.localRotation = Quaternion.Euler(0, 0, -2.4f * shift);
+            chest.localRotation = Quaternion.Euler(4f + 1.4f * breath, twist + 2.5f * Mathf.Sin(time * 0.3f + own), 1.6f * shift);
+            head.localRotation = Quaternion.Euler(-2f, 0, 0);
+            leftLeg.localRotation = Quaternion.Euler(-hipL, 0, -spread);
+            rightLeg.localRotation = Quaternion.Euler(-hipR, 0, spread);
+            leftKnee.localRotation = Quaternion.Euler(kneeL, 0, 0);
+            rightKnee.localRotation = Quaternion.Euler(kneeR, 0, 0);
+            float armGap = Mathf.Sin(own * 3.1f);
+            leftArm.localRotation = Quaternion.Euler(-5f + 1.4f * breath, 0, 1f - 0.8f * breath);
+            rightArm.localRotation = Quaternion.Euler(-5f + 1.4f * breath, 0, -1f + 0.8f * breath);
+            leftElbow.localRotation = Quaternion.Euler(-(22f + 8f * armGap), 0, 0);
+            rightElbow.localRotation = Quaternion.Euler(-(22f - 8f * armGap), 0, 0);
+        }
+
+        // 엉덩이를 hip도, 무릎을 knee도 굽힌 다리가 곧게 선 다리(0.84m)보다 짧아지는 길이.
+        static float LegDrop(float hip, float knee)
+        {
+            float h = hip * Mathf.Deg2Rad, k = knee * Mathf.Deg2Rad;
+            return 0.84f - 0.42f * (Mathf.Cos(h) + Mathf.Cos(k - h));
         }
 
         /// <summary>
