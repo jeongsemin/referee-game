@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using RefereeGame.Core;
 using UnityEngine;
 using Position = RefereeGame.Core.Position;
@@ -32,7 +33,7 @@ namespace RefereeGame.Game
         float clock, speed = 1f, timeLeft, protestProgress, protestSeconds = 1f, arrivalTime;
         bool paused, streamerMode, replaying, usingVar;
         int unlocked, seed;
-        Vector2 scroll;
+        int reportTop;
         GUIStyle label, title, button, box, nameStyle, centered;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -578,27 +579,69 @@ namespace RefereeGame.Game
                 if (flow.HomeSubstitutes + flow.AwaySubstitutes > 0)
                     GUILayout.Label("부상 교체 " + RedTeam + " " + flow.HomeSubstitutes + "명, " + BlueTeam + " " + flow.AwaySubstitutes + "명", label);
                 GUILayout.Label("경기 중 몸싸움 판정 " + flow.ChallengeCorrect + " / " + flow.ChallengeCalls + " 정확 (평점에는 넣지 않음)", label);
-                scroll = GUILayout.BeginScrollView(scroll, GUILayout.Height(flow.HomeSubstitutes + flow.AwaySubstitutes > 0 ? 300 : 335));
+                var items = new List<KeyValuePair<string, GUIStyle>>();
                 foreach (var v in match.Verdicts)
                 {
-                    GUILayout.Label(v.Scenario.Minute + "분  " + (v.Score == 100 ? "[정확]" : v.CallCorrect ? "[카드 오류]" : "[오심]")
+                    items.Add(new KeyValuePair<string, GUIStyle>(v.Scenario.Minute + "분  " + (v.Score == 100 ? "[정확]" : v.CallCorrect ? "[카드 오류]" : "[오심]")
                         + "  실제: " + IncidentName(v.Scenario.Incident)
                         + "\n      정답 " + CallName(v.Scenario.CorrectCall) + " / " + CardName(v.CorrectCard) + (v.PriorYellows > 0 && v.CorrectCard != v.Scenario.CorrectCard ? " (경고 누적)" : "")
                         + "    내 판정 " + CallName(v.Call) + " / " + CardName(v.Card) + (v.TimedOut ? " (시간 초과)" : "")
-                        + (v.Changed ? "\n      (번복 전 " + CallName(v.OriginalCall) + " / " + CardName(v.OriginalCard) + ")" : ""), label);
+                        + (v.Changed ? "\n      (번복 전 " + CallName(v.OriginalCall) + " / " + CardName(v.OriginalCard) + ")" : ""), label));
                 }
                 if (flow.ChallengeLog.Count > 0)
                 {
-                    GUILayout.Label("경기 중 몸싸움 판정", title);
-                    foreach (var c in flow.ChallengeLog) GUILayout.Label(ChallengeLine(c), label);
+                    items.Add(new KeyValuePair<string, GUIStyle>("경기 중 몸싸움 판정", title));
+                    foreach (var c in flow.ChallengeLog) items.Add(new KeyValuePair<string, GUIStyle>(ChallengeLine(c), label));
                 }
-                GUILayout.EndScrollView();
-                if (Button("메뉴로"))
+                string position = DrawReportList(items, flow.HomeSubstitutes + flow.AwaySubstitutes > 0 ? 300 : 335);
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("▲", button, GUILayout.Width(70), GUILayout.Height(44))) reportTop--;
+                if (GUILayout.Button("▼", button, GUILayout.Width(70), GUILayout.Height(44))) reportTop++;
+                GUILayout.Label(position, label, GUILayout.Width(340));
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("메뉴로", button, GUILayout.Width(260), GUILayout.Height(44)))
                 {
                     stage.SetSentOff(0, 0);
                     phase = Phase.Menu;
                 }
+                GUILayout.EndHorizontal();
             });
+        }
+
+        // 보고서 목록은 항목 단위로 넘긴다. 항목이 패널 가장자리에서 반쯤 잘려 보이지 않게 한다.
+        string DrawReportList(List<KeyValuePair<string, GUIStyle>> items, float height)
+        {
+            int n = items.Count;
+            var heights = new float[n];
+            for (int i = 0; i < n; i++)
+                heights[i] = Mathf.Ceil(items[i].Value.CalcHeight(new GUIContent(items[i].Key), 850f)) + 2f;
+
+            // 마지막 항목까지 한 화면에 들어오는 가장 앞 위치
+            int maxTop = n;
+            float used = 0f;
+            while (maxTop > 0 && used + heights[maxTop - 1] <= height) { maxTop--; used += heights[maxTop]; }
+
+            var e = Event.current;
+            if (e.type == EventType.ScrollWheel)
+            {
+                reportTop += e.delta.y > 0f ? 1 : -1;
+                e.Use();
+            }
+            reportTop = Mathf.Clamp(reportTop, 0, maxTop);
+
+            GUILayout.BeginVertical(GUILayout.Height(height));
+            int first = reportTop, shown = 0;
+            used = 0f;
+            for (int i = first; i < n; i++)
+            {
+                if (shown > 0 && used + heights[i] > height) break;
+                GUILayout.Label(items[i].Key, items[i].Value, GUILayout.Height(heights[i]));
+                used += heights[i];
+                shown++;
+            }
+            GUILayout.EndVertical();
+            if (n == 0) return "";
+            return (first + 1) + "–" + (first + shown) + " / " + n + (maxTop > 0 ? "  (마우스 휠로 이동)" : "");
         }
 
         static string MoodText(Mood mood)

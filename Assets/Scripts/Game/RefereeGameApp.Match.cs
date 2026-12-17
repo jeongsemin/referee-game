@@ -634,7 +634,7 @@ namespace RefereeGame.Game
                 PlayerPrefs.SetInt(UnlockKey, unlocked);
                 PlayerPrefs.Save();
             }
-            scroll = Vector2.zero;
+            reportTop = 0;
             phase = Phase.Report;
         }
 
